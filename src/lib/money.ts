@@ -27,7 +27,33 @@ export const moneyOf = (m?: MoneySettings): MoneySettings => ({
   categories: m?.categories?.length ? m.categories : DEFAULT_CATEGORIES,
   modes: m?.modes?.length ? m.modes : DEFAULT_MODES,
   merchants: m?.merchants ?? {},
+  budget: m?.budget,
+  favorites: m?.favorites ?? [],
 });
+
+/** The month's budget: your overall number, or your category budgets added up. 0 = none set. */
+export const monthBudget = (m: MoneySettings) => m.budget || m.categories.reduce((n, c) => n + (c.budget ?? 0), 0);
+
+/** A stable id (UUID-shaped) from a string, so a repeat added on two phones is still one entry. */
+export function stableId(key: string) {
+  let out = '';
+  for (let round = 0; round < 4; round++) {
+    let h = 0x811c9dc5 ^ round;
+    for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+    out += h.toString(16).padStart(8, '0');
+  }
+  return `${out.slice(0, 8)}-${out.slice(8, 12)}-4${out.slice(13, 16)}-a${out.slice(17, 20)}-${out.slice(20, 32)}`;
+}
+
+/** Repeating favourites due by `today` this month that aren't in yet. */
+export function dueRepeats(m: MoneySettings, expenses: Expense[], today: string) {
+  const month = monthOf(today);
+  const have = new Set(expenses.map((e) => e.id));
+  return (m.favorites ?? [])
+    .filter((f) => f.monthlyDay && Number(today.slice(8)) >= f.monthlyDay)
+    .map((f) => ({ f, id: stableId(`repeat:${f.id}:${month}`), day: `${month}-${String(Math.min(f.monthlyDay!, 28)).padStart(2, '0')}` }))
+    .filter((r) => !have.has(r.id));
+}
 
 /** ₹1,23,456 (Indian grouping); paise only when there are any. */
 export const inr = (n: number) =>

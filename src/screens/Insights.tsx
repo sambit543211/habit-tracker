@@ -60,7 +60,8 @@ export function Insights({ today }: { today: string }) {
 
       <WeekCompare thisWeek={thisWeek} lastWeek={lastWeek} />
 
-      {recap && <RecapCard recap={recap} />}
+      {/* Last week's recap matters at the start of a week; later it moves behind "More insights". */}
+      {recap && (showMore || [1, 2].includes(new Date(`${today}T12:00:00`).getDay())) && <RecapCard recap={recap} />}
 
       <HabitHistorySheet habit={history} today={today} onClose={() => setHistory(null)} />
       <HabitGrid data={data} today={today} onOpen={setHistory} />

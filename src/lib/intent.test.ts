@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectIntent, waterAmount } from './intent';
+import { detectIntent, sortAnswer, waterAmount } from './intent';
 
 const habits = [
   { id: '1', name: 'Daily Curiosity' },
@@ -63,3 +63,23 @@ describe('what Siri heard', () => {
 import appCopy from './intent.ts?raw';
 import fnCopy from '../../supabase/functions/quick-add/intent.ts?raw';
 it('the Siri function uses the same file as the app', () => expect(fnCopy).toBe(appCopy));
+
+describe('category words, loosely', () => {
+  const cats = [
+    { id: 'trips', name: 'Trips & Experiences' },
+    { id: 'bills', name: 'Bills/Utilities' },
+    { id: 'entertainment', name: 'Entertainment' },
+    { id: 'subscriptions', name: 'Subscriptions' },
+  ];
+  it('matches any word of a category, singular or plural', () => {
+    expect(sortAnswer('experience', cats)).toEqual({ kind: 'category', id: 'trips' });
+    expect(sortAnswer('utility bill', cats)).toEqual({ kind: 'category', id: 'bills' });
+    expect(sortAnswer('subscription', cats)).toEqual({ kind: 'category', id: 'subscriptions' });
+    expect(sortAnswer('entertain', cats)).toEqual({ kind: 'category', id: 'entertainment' });
+  });
+  it('reads menu picks with an emoji in front', () => {
+    expect(sortAnswer('🎬 Entertainment', cats)).toEqual({ kind: 'category', id: 'entertainment' });
+    expect(sortAnswer('✅ Yes, same payment', cats)).toEqual({ kind: 'same' });
+    expect(sortAnswer("❌ Don't count", cats)).toEqual({ kind: 'drop' });
+  });
+});

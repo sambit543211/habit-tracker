@@ -182,8 +182,13 @@ async function run(table: Op['table'], kind: Op['kind'], ops: Op[]): Promise<Res
   const sb = supabase!;
   if (kind === 'upsert') {
     const rows = ops.map((o) => (o as Extract<Op, { kind: 'upsert' }>).row);
-    const { error, status } = await sb.from(table).upsert(rows, { onConflict: CONFLICT[table] });
-    return classify(error, status);
+    // In chunks, so an import of a few thousand expenses goes up in reasonable requests.
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error, status } = await sb.from(table).upsert(rows.slice(i, i + 500), { onConflict: CONFLICT[table] });
+      const r = classify(error, status);
+      if (r !== 'ok') return r;
+    }
+    return 'ok';
   }
   if (table === 'habit_logs') {
     for (const o of ops as Extract<Op, { table: 'habit_logs'; kind: 'delete' }>[]) {

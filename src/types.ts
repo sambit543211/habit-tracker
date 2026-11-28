@@ -29,6 +29,8 @@ export interface Habit {
   archivedDay?: string;
   /** Daily reminder time, "HH:MM" local */
   remindAt?: string;
+  /** More reminder times the same day (water, medicine): up to 2 more */
+  remindAlso?: string[];
   /** Temptation bundling: something enjoyable you only allow while doing it */
   pairWith?: string;
   /** Your order in lists (lower = higher up) */
@@ -217,6 +219,8 @@ export interface Expense {
   linked?: boolean;
   /** "Don't count": own-account transfer, money lent… kept but left out of totals */
   excluded?: boolean;
+  /** Hash of the bank SMS it came from (so the same SMS is never logged twice) */
+  smsRef?: string;
   /** Receipt photo: path in the private "receipts" storage bucket */
   receipt?: string;
   /** When it was logged (ms) */
@@ -238,6 +242,20 @@ export interface MoneySettings {
   modes: string[];
   /** Learned shop → category, e.g. { blinkit: 'groceries' } */
   merchants: Record<string, string>;
+  /** Monthly budget for everything (₹). If unset, the category budgets add up. */
+  budget?: number;
+  /** One-tap expenses you add often (rent, maid, auto) */
+  favorites?: FavoriteExpense[];
+}
+
+export interface FavoriteExpense {
+  id: string;
+  amount: number;
+  category: string;
+  note?: string;
+  mode?: string;
+  /** Adds itself every month on this day (rent, subscriptions) */
+  monthlyDay?: number;
 }
 
 /** Anything a "missed" sheet can be opened for. */

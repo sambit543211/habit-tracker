@@ -14,6 +14,7 @@ export interface HabitRow {
   created_day: string;
   archived_day: string | null;
   remind_at: string | null;
+  remind_more?: string[] | null;
   pair_with: string | null;
   position?: number | null;
   per_week?: number | null;
@@ -133,6 +134,7 @@ export interface ExpenseRow {
   linked?: boolean;
   excluded?: boolean;
   receipt?: string | null;
+  sms_ref?: string | null;
   at: string;
   edited_at?: string | null;
 }
@@ -150,6 +152,8 @@ export const expenseToRow = (e: Expense, user_id: string): ExpenseRow => ({
   linked: !!e.linked,
   excluded: !!e.excluded,
   receipt: e.receipt ?? null,
+  // Only sent when known, so an upsert never clears the reference the server set.
+  ...(e.smsRef ? { sms_ref: e.smsRef } : {}),
   at: new Date(e.at).toISOString(),
   edited_at: e.editedAt ? new Date(e.editedAt).toISOString() : null,
 });
@@ -166,6 +170,7 @@ export const rowToExpense = (r: ExpenseRow): Expense => ({
   linked: r.linked || undefined,
   excluded: r.excluded || undefined,
   receipt: r.receipt ?? undefined,
+  smsRef: r.sms_ref ?? undefined,
   at: new Date(r.at).getTime(),
   editedAt: r.edited_at ? new Date(r.edited_at).getTime() : undefined,
 });
@@ -243,6 +248,7 @@ export const habitToRow = (h: Habit, user_id: string): HabitRow => ({
   created_day: h.createdDay,
   archived_day: h.archivedDay ?? null,
   remind_at: h.remindAt ?? null,
+  remind_more: h.remindAlso?.length ? h.remindAlso : null,
   pair_with: h.pairWith ?? null,
   position: h.position ?? null,
   per_week: h.perWeek ?? null,
@@ -257,6 +263,7 @@ export const rowToHabit = (r: HabitRow): Habit => ({
   createdDay: r.created_day,
   archivedDay: r.archived_day ?? undefined,
   remindAt: hhmm(r.remind_at) ?? undefined,
+  remindAlso: r.remind_more?.length ? r.remind_more.map((t) => hhmm(t)!).filter(Boolean) : undefined,
   pairWith: r.pair_with ?? undefined,
   position: r.position ?? undefined,
   perWeek: r.per_week ?? undefined,

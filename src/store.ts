@@ -75,7 +75,9 @@ interface Store extends Data {
   setWeeklyReview: (weekStart: string, review: WeeklyReview) => void;
   smokes: SmokeEvent[];
   expenses: Expense[];
-  addExpense: (e: Omit<Expense, 'id' | 'at'> & { at?: number }) => string;
+  addExpense: (e: Omit<Expense, 'id' | 'at'> & { at?: number; id?: string }) => string;
+  /** Many at once (import); entries whose id already exists are skipped. */
+  addExpenses: (xs: Expense[]) => number;
   updateExpense: (id: string, patch: Partial<Omit<Expense, 'id'>>) => void;
   removeExpense: (id: string) => void;
   /** Money settings (categories, budgets, modes, learned shops). */
@@ -159,9 +161,15 @@ export const useStore = create<Store>()(
       smokes: [],
       expenses: [],
       addExpense: (e) => {
-        const id = uid();
-        set((s) => ({ expenses: [...s.expenses, { ...e, id, at: e.at ?? Date.now() }] }));
+        const id = e.id ?? uid();
+        set((s) => (s.expenses.some((x) => x.id === id) ? s : { expenses: [...s.expenses, { ...e, id, at: e.at ?? Date.now() }] }));
         return id;
+      },
+      addExpenses: (xs) => {
+        const have = new Set(get().expenses.map((e) => e.id));
+        const fresh = xs.filter((e) => !have.has(e.id));
+        if (fresh.length) set((s) => ({ expenses: [...s.expenses, ...fresh] }));
+        return fresh.length;
       },
       updateExpense: (id, patch) => set((s) => ({ expenses: s.expenses.map((e) => (e.id === id ? { ...e, ...patch, editedAt: Date.now() } : e)) })),
       removeExpense: (id) => set((s) => ({ expenses: s.expenses.filter((e) => e.id !== id) })),
@@ -520,6 +528,9 @@ interface UI {
   /** Habits ⇄ Money switch at the top; remembered on this device */
   mode: 'habits' | 'money';
   setMode: (m: 'habits' | 'money') => void;
+  /** Quit: the craving room is open (also opened straight from "Hey Siri, craving") */
+  craving: boolean;
+  setCraving: (on: boolean) => void;
   /** Add/edit expense sheet: 'new' or an expense id */
   expense: string | null;
   openExpense: (id: string | null) => void;
@@ -558,6 +569,8 @@ const savedMode = (): 'habits' | 'money' => {
 export const useUI = create<UI>()((set) => ({
   tab: savedMode() === 'money' ? 'money' : 'today',
   mode: savedMode(),
+  craving: false,
+  setCraving: (craving) => set({ craving }),
   setMode: (mode) => {
     try {
       localStorage.setItem('sky-mode', mode);

@@ -106,6 +106,19 @@ const NUDGE_CAP = Infinity;
 const QUIET_START = 0;
 const QUIET_END = 8 * 60;
 
+/** Water target in ml from the habit's name (same rule as the app), or null. */
+const waterGoal = (name: string) => {
+  const n = name.toLowerCase();
+  if (!/water|hydrat|\bdrink\b/.test(n)) return null;
+  const l = n.match(/(\d+(?:[.,]\d+)?)\s*(?:l|ltr|litres?|liters?)\b/);
+  if (l) return Math.round(parseFloat(l[1].replace(',', '.')) * 1000);
+  const ml = n.match(/(\d{3,4})\s*ml\b/);
+  if (ml) return +ml[1];
+  const g = n.match(/(\d+)\s*glass/);
+  return g ? +g[1] * 250 : 2000;
+};
+const litres = (ml: number) => String(+(ml / 1000).toFixed(1));
+
 const activeOn = (h: Row, day: string) => h.created_day <= day && (!h.archived_day || day < h.archived_day);
 
 const b64url = (bytes: Uint8Array) =>
@@ -213,7 +226,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const candidates: { kind: string; title: string; body: string }[] = [];
+    const candidates: { kind: string; title: string; body: string; go?: string }[] = [];
     const seed = (kind: string) => `${p.user_id}:${kind}:${today}`;
     const withName = (s: string) => {
       const out = name ? s.replaceAll('{N}', name) : s.replace(/,? ?\{N\}[,:]? ?/g, '').trim();
@@ -256,6 +269,7 @@ Deno.serve(async (req) => {
               ? withName(pick(['Evening check-in', '{N}, how did today go?', 'Still time today'], seed('evening')))
               : withName(pick(['Plan tomorrow 🌙', 'Tomorrow starts tonight'], seed('evening'))),
           body: parts.join(' · ').replace(/^./, (c) => c.toUpperCase()) + '.',
+          go: left > 0 || pendingPlans.length > 0 ? 'today' : 'plan',
         });
       }
     }
@@ -284,13 +298,23 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Per-habit reminders at their trigger time.
-    for (const h of todayHabits) {
-      if (!isDue(h.remind_at, now.minutes) || logSet.has(`${today}:${h.id}`)) continue;
+    // Per-habit reminders at each of their times (up to 3 a day). Skipped once the habit is checked in (done, didn't, skipped).
+    const dueHabits = todayHabits
+      .map((h) => ({ h, t: [h.remind_at, ...(h.remind_more ?? [])].find((t: string | null) => t && isDue(t, now.minutes)) as string | undefined }))
+      .filter((x) => x.t && !logSet.has(`${today}:${x.h.id}`));
+    const { data: amounts } = dueHabits.length
+      ? await db.from('habit_amounts').select('habit_id,amount').eq('user_id', p.user_id).eq('day', today)
+      : { data: [] as Row[] };
+    for (const { h, t } of dueHabits) {
+      const extra = (h.remind_more ?? []).length > 0;
+      const goal = waterGoal(h.name);
+      const drunk = Number((amounts ?? []).find((a: Row) => a.habit_id === h.id)?.amount ?? 0);
       candidates.push({
-        kind: `habit:${h.id}`,
-        title: withName(pick(h.cue ? [`After you ${h.cue}…`, `{N}: after you ${h.cue}`] : ['Habit time', '{N}, habit time'], seed(`habit:${h.id}`))),
-        body: [h.name, h.tiny ? `or just: ${h.tiny}` : null, h.pair_with ? `🎧 with ${h.pair_with}` : null].filter(Boolean).join(' — '),
+        kind: extra ? `habit:${h.id}:${String(t).slice(0, 5)}` : `habit:${h.id}`,
+        title: withName(pick(h.cue ? [`After you ${h.cue}…`, `{N}: after you ${h.cue}`] : ['Habit time', '{N}, habit time'], seed(`habit:${h.id}:${t}`))),
+        body: goal
+          ? `${h.name} — ${litres(drunk)} of ${litres(goal)} L so far. Have a glass now.`
+          : [h.name, h.tiny ? `or just: ${h.tiny}` : null, h.pair_with ? `🎧 with ${h.pair_with}` : null].filter(Boolean).join(' — '),
       });
     }
 
@@ -486,8 +510,10 @@ Deno.serve(async (req) => {
         .select();
       if (!claimed?.length) continue;
 
+      // Tapping opens the exact screen it's about.
+      const go = c.go ?? (/^(circle|win|nudge|cheer|together)/.test(c.kind) ? 'circle' : c.kind === 'quit' ? 'quit' : 'today');
       // Icon number only if the user turned it on; 0 clears it.
-      const payload = JSON.stringify({ title: c.title, body: c.body, tag: c.kind, url: APP_URL, badge: p.icon_badge ? badge : 0 });
+      const payload = JSON.stringify({ title: c.title, body: c.body, tag: c.kind, url: `${APP_URL}?go=${go}`, badge: p.icon_badge ? badge : 0 });
       for (const s of userSubs) {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600 });

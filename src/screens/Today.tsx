@@ -32,7 +32,6 @@ export function Today({ today, hour }: { today: string; hour: number }) {
 
   const stats = useMemo(() => dayStats(data, today), [data, today]);
   const st = useMemo(() => streakFor(data, today, profile), [data, today, profile]);
-  const wide = useWide();
   const todayHabits = habitsOn(data, today);
   const todayPlans = plansOn(data, today);
   const tomorrowCount = plansOn(data, addDays(today, 1)).length;
@@ -152,7 +151,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {/* Header */}
       <header className="flex items-center justify-between gap-3 pt-1">
         <div className="min-w-0">
@@ -199,15 +198,18 @@ export function Today({ today, hour }: { today: string; hour: number }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        className="card hero relative flex items-center gap-4 overflow-hidden px-4 py-3.5"
+        className="card hero relative flex items-center gap-3.5 overflow-hidden px-3.5 py-2.5"
       >
-        <div className="min-w-0 flex-1">
-          <div className="text-[12px] font-semibold tracking-[0.12em] text-muted uppercase">
-            {"Today's promises"}
+        <div className="relative shrink-0">
+          <Ring value={stats.habitPct} color="var(--habit)" size={58} stroke={7} label={`Habits: ${stats.habitsDone} of ${stats.habitsTotal} done`} />
+          <div className="absolute inset-[9px]">
+            <Ring value={stats.planPct} color="var(--plan)" size={40} stroke={7} label={`Plans: ${stats.plansDone} of ${stats.plansTotal} done`} />
           </div>
-          <div className="mt-0.5 flex items-start">
-            <AnimatedNumber value={score} className="tabular text-[46px] leading-none font-bold tracking-[-0.045em]" />
-            <span className="mt-1 ml-0.5 text-[17px] font-semibold text-muted">%</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-1.5">
+            <AnimatedNumber value={score} className="tabular text-[30px] leading-none font-bold tracking-[-0.04em]" />
+            <span className="text-[14px] font-semibold text-muted">% of today's promises</span>
           </div>
           <AnimatePresence mode="wait">
             <motion.p
@@ -215,7 +217,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
               initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -3 }}
-              className="mt-1 truncate text-[13px] text-muted"
+              className="mt-0.5 truncate text-[13px] text-muted"
             >
               {nudge(stats)}
             </motion.p>
@@ -226,19 +228,13 @@ export function Today({ today, hour }: { today: string; hour: number }) {
             </p>
           )}
         </div>
-        <div className="relative shrink-0">
-          <Ring value={stats.habitPct} color="var(--habit)" size={92} stroke={10} label={`Habits: ${stats.habitsDone} of ${stats.habitsTotal} done`} />
-          <div className="absolute inset-[13px]">
-            <Ring value={stats.planPct} color="var(--plan)" size={66} stroke={10} label={`Plans: ${stats.plansDone} of ${stats.plansTotal} done`} />
-          </div>
-        </div>
       </motion.section>
 
       {(() => {
         const showCircle = pendingInvite || (circleOn && !!cs);
         const both = showCircle && !!qs;
         const tone = (v: number) => (v === 1 ? 'var(--habit)' : v >= 0.5 ? 'var(--gold)' : 'var(--muted)');
-        const cell = 'flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3 py-2 text-left';
+        const cell = 'flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3 py-1.5 text-left';
         if (!showCircle && !qs) return null;
         return (
           <div className={`grid gap-2 ${both ? 'grid-cols-2' : ''}`}>
@@ -292,14 +288,16 @@ export function Today({ today, hour }: { today: string; hour: number }) {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, height: 0, marginTop: 0 }}
-            className="flex items-center gap-3 rounded-[20px] border border-gold/40 bg-gold/10 px-3.5 py-3"
+            className="flex items-center gap-2.5 rounded-full border border-gold/40 bg-gold/10 py-1 pr-1 pl-3.5"
           >
-            <span className="text-[24px]" aria-hidden>👋</span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14.5px] font-semibold">
-                {n.from.join(' & ')} nudged you{n.again ? ' again' : ''} · {n.goal}
-              </div>
-              <div className="truncate text-[13px] text-muted">{n.msg ? `“${n.msg}”` : `${n.habit} is still open`}</div>
+            <span className="text-[17px]" aria-hidden>👋</span>
+            <div className="min-w-0 flex-1 truncate text-[13.5px]">
+              <b className="font-semibold">{n.from.join(' & ')}</b>
+              <span className="text-muted">
+                {' '}
+                · {n.goal}
+                {n.msg ? ` · “${n.msg}”` : ''}
+              </span>
             </div>
             <motion.button
               whileTap={{ scale: 0.9 }}
@@ -307,7 +305,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
                 haptic([15, 30, 15]);
                 markHabit(today, n.habitId);
               }}
-              className="min-h-11 shrink-0 rounded-full bg-habit px-4 text-[14px] font-semibold text-black/80"
+              className="min-h-9 shrink-0 rounded-full bg-habit px-3.5 text-[13.5px] font-semibold text-black/80"
             >
               Done ✓
             </motion.button>
@@ -330,8 +328,8 @@ export function Today({ today, hour }: { today: string; hour: number }) {
         )}
       </AnimatePresence>
 
-      {/* Habits then Plans on phones; side by side when there's room */}
-      <div className={wide ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-4'}>
+      {/* Habits | Plans side by side: everything for today in one glance, no scrolling */}
+      <div className="grid grid-cols-2 gap-2.5">
         <section className="min-w-0">
           <ColumnHeader
             title="Habits"
@@ -357,7 +355,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
               habits={todayHabits}
               day={today}
               showTiny={hour >= 18 || hour < 2}
-              compact={wide}
+              compact
             />
           ) : (
             <EmptyColumn text="No habits yet" cta="Add a habit" onClick={() => editHabit('new')} />
@@ -381,7 +379,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
             }
           />
           {todayPlans.length ? (
-            <PlanRows plans={todayPlans} compact={wide} />
+            <PlanRows plans={todayPlans} compact />
           ) : (
             <SmartEmptyPlans today={today} onAdd={addPlan} />
           )}
@@ -483,15 +481,3 @@ function useCelebrations(allHabits: boolean, perfect: boolean, day: string) {
   }, [allHabits, perfect, day]);
 }
 
-/** Two columns only when the screen is wide enough for them to read well (tablets, big landscape). */
-function useWide(min = 560) {
-  const q = `(min-width: ${min}px)`;
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, [q]);
-  return wide;
-}

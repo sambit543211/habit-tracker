@@ -200,6 +200,11 @@ export function guessCategory(text: string, categories: SpendCategory[], merchan
   const t = text.toLowerCase();
   for (const [shop, id] of Object.entries(merchants)) if (shop && has(t, shop) && categories.some((c) => c.id === id)) return id;
   for (const c of categories) if (has(t, c.name.toLowerCase()) || has(t, c.name.toLowerCase().split(/[ /&]/)[0])) return c.id;
+  // Any word of a category name, loosely: "experience" → "Trips & Experiences", "util" → "Bills/Utilities", "subscription" → "Subscriptions".
+  const words = t.split(/[^a-z]+/).filter((w) => w.length >= 4);
+  for (const c of categories)
+    for (const cw of c.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4))
+      if (words.some((w) => stem(w) === stem(cw) || (w.length >= 5 && cw.startsWith(w)) || (w.length >= 6 && stem(w).slice(0, 6) === stem(cw).slice(0, 6)))) return c.id;
   for (const [id, words] of Object.entries(SPEND_WORDS)) if (categories.some((c) => c.id === id) && words.some((w) => has(t, w))) return id;
   return undefined;
 }
@@ -293,7 +298,8 @@ export function smsDate(t: string): string | undefined {
 
 /** Your answer to "what was it?": a category ("groceries", "chai" → Eating Out), "same" (= the hint), or "not an expense". */
 export function sortAnswer(answer: string, categories: SpendCategory[], merchants: Record<string, string> = {}): { kind: 'category'; id: string } | { kind: 'same' } | { kind: 'drop' } | null {
-  const a = answer.trim().toLowerCase();
+  // Menu picks arrive with an emoji in front ("🎬 Entertainment", "✅ Yes, same payment").
+  const a = answer.trim().toLowerCase().replace(/^[^a-z0-9]+/, '');
   if (/^(yes|yeah|yep|same|correct|right|ok|okay|haan|ha)\b/.test(a)) return { kind: 'same' };
   if (/\b(not an expense|ignore|skip|delete|remove|transfer|my own|own account|don'?t count)\b/.test(a)) return { kind: 'drop' };
   const id = guessCategory(a, categories, merchants);
