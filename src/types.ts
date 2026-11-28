@@ -29,6 +29,8 @@ export interface Habit {
   archivedDay?: string;
   /** Daily reminder time, "HH:MM" local */
   remindAt?: string;
+  /** More reminder times the same day (water, medicine): up to 2 more */
+  remindAlso?: string[];
   /** Temptation bundling: something enjoyable you only allow while doing it */
   pairWith?: string;
   /** Your order in lists (lower = higher up) */

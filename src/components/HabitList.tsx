@@ -55,7 +55,7 @@ function Row({ habit: h, onDrop }: { habit: Habit; onDrop: () => void }) {
           <span className="block truncate text-[15px] font-medium">{h.name}</span>
           {(h.cue || h.remindAt) && (
             <span className="block truncate text-[12.5px] text-muted">
-              {[h.cue && `After I ${h.cue}`, h.remindAt && `⏰ ${fmtTime(h.remindAt)}`].filter(Boolean).join(' · ')}
+              {[h.cue && `After I ${h.cue}`, h.remindAt && `🔔 ${[h.remindAt, ...(h.remindAlso ?? [])].map(fmtTime).join(', ')}`].filter(Boolean).join(' · ')}
             </span>
           )}
         </span>

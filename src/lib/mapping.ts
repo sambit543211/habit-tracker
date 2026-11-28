@@ -14,6 +14,7 @@ export interface HabitRow {
   created_day: string;
   archived_day: string | null;
   remind_at: string | null;
+  remind_more?: string[] | null;
   pair_with: string | null;
   position?: number | null;
   per_week?: number | null;
@@ -247,6 +248,7 @@ export const habitToRow = (h: Habit, user_id: string): HabitRow => ({
   created_day: h.createdDay,
   archived_day: h.archivedDay ?? null,
   remind_at: h.remindAt ?? null,
+  remind_more: h.remindAlso?.length ? h.remindAlso : null,
   pair_with: h.pairWith ?? null,
   position: h.position ?? null,
   per_week: h.perWeek ?? null,
@@ -261,6 +263,7 @@ export const rowToHabit = (r: HabitRow): Habit => ({
   createdDay: r.created_day,
   archivedDay: r.archived_day ?? undefined,
   remindAt: hhmm(r.remind_at) ?? undefined,
+  remindAlso: r.remind_more?.length ? r.remind_more.map((t) => hhmm(t)!).filter(Boolean) : undefined,
   pairWith: r.pair_with ?? undefined,
   position: r.position ?? undefined,
   perWeek: r.per_week ?? undefined,

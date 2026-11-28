@@ -31,8 +31,8 @@ export function DayCalendar({ day, plans, habits, profile, now, doneHabits }: Pr
 
   const blocks = layoutBlocks(activeBlocks(plans), profile).filter((b) => b.s < total);
   const markers = habits
-    .filter((h) => h.remindAt && sinceWake(h.remindAt, profile) < total)
-    .map((h) => ({ h, at: sinceWake(h.remindAt!, profile) }));
+    .flatMap((h) => [h.remindAt, ...(h.remindAlso ?? [])].filter((t): t is string => !!t).map((t) => ({ h, t, at: sinceWake(t, profile) })))
+    .filter((m) => m.at < total);
 
   // Visible window (minutes since wake), whole hours.
   // Habit reminders don't stretch the window when there are plans (a late-night habit would
@@ -96,9 +96,9 @@ export function DayCalendar({ day, plans, habits, profile, now, doneHabits }: Pr
         <div className="absolute right-0 bottom-2 cursor-copy" style={{ top: 8, left: GUTTER }} onClick={onEmptyTap} aria-label="Add a plan at this time" />
 
         {/* Habit reminder markers */}
-        {shown.map(({ h, at }) => (
+        {shown.map(({ h, t, at }) => (
           <div
-            key={h.id}
+            key={`${h.id}-${t}`}
             className="pointer-events-none absolute right-1.5 flex max-w-[86px] -translate-y-1/2 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium"
             style={{
               top: 8 + px(at),
