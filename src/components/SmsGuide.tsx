@@ -96,11 +96,8 @@ export function SmsGuide({ open, onClose }: { open: boolean; onClose: () => void
         ))}
       </ol>
 
-      <h3 className="mt-6 text-[16px] font-semibold">Catch payments the automation missed</h3>
-      <p className="mt-1 text-[14px] leading-relaxed text-muted">
-        iPhone sometimes skips an automation. HDFC texts your balance every morning (“Available Bal … as on yesterday”), so {APP_NAME} can check it: if more money left
-        than you logged, the difference waits in <B>To sort</B>. One more automation: <B>Message</B> → Message Contains <Copy t="Available Bal" /> → <B>Run Immediately</B> →
-        Run Shortcut <B>{APP_NAME} SMS</B>. It starts checking from the second morning. You can also copy any SMS and tap <B>📋 Paste SMS</B> on Daily.
+      <p className="mt-6 text-[13.5px] text-muted">
+        Missed one? iPhone sometimes skips an automation. Copy the SMS in Messages and tap <B>📋 Paste SMS</B> on Daily.
       </p>
 
       <p className="mt-4 rounded-2xl bg-surface-2 px-3 py-2.5 text-[12.5px] text-faint">

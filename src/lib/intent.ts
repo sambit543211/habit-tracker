@@ -305,19 +305,3 @@ export function sortAnswer(answer: string, categories: SpendCategory[], merchant
   const id = guessCategory(a, categories, merchants);
   return id ? { kind: 'category', id } : null;
 }
-
-const BAL_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-/** "Available Bal in HDFC Bank A/c XX3072 as on yesterday:27-NOV-26 is INR 41,252.01" → { account: '3072', day: '2026-11-27', balance: 41252.01 } */
-export function parseBalanceSms(text: string) {
-  if (!/\b(avl|available)\s*bal/i.test(text)) return null;
-  const acct = text.match(/a\/c\s*(?:no\.?\s*)?[x*]*(\d{3,6})/i)?.[1] ?? 'bank';
-  const d = text.match(/(\d{1,2})[-/ ]([a-z]{3}|\d{1,2})[-/ ](\d{2,4})/i);
-  const amt = text.match(/(?:inr|rs\.?|₹)\s*([\d,]+(?:\.\d+)?)/i);
-  if (!d || !amt) return null;
-  const mon = /\d/.test(d[2]) ? Number(d[2]) : BAL_MONTHS.indexOf(d[2].toLowerCase()) + 1;
-  if (mon < 1 || mon > 12) return null;
-  const year = d[3].length === 2 ? 2000 + Number(d[3]) : Number(d[3]);
-  const day = `${year}-${String(mon).padStart(2, '0')}-${String(Number(d[1])).padStart(2, '0')}`;
-  const balance = Number(amt[1].replace(/,/g, ''));
-  return Number.isFinite(balance) ? { account: acct, day, balance } : null;
-}

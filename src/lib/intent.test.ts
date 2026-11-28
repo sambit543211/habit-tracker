@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectIntent, parseBalanceSms, sortAnswer, waterAmount } from './intent';
+import { detectIntent, sortAnswer, waterAmount } from './intent';
 
 const habits = [
   { id: '1', name: 'Daily Curiosity' },
@@ -81,15 +81,5 @@ describe('category words, loosely', () => {
     expect(sortAnswer('🎬 Entertainment', cats)).toEqual({ kind: 'category', id: 'entertainment' });
     expect(sortAnswer('✅ Yes, same payment', cats)).toEqual({ kind: 'same' });
     expect(sortAnswer("❌ Don't count", cats)).toEqual({ kind: 'drop' });
-  });
-});
-
-describe('bank balance SMS', () => {
-  it('reads HDFC daily balance', () => {
-    const t = 'Available Bal in HDFC Bank A/c XX3072 as on yesterday:27-NOV-26 is INR 41,252.01. Cheques are subject to clearing.For updated A/C Bal dial 18002703333';
-    expect(parseBalanceSms(t)).toEqual({ account: '3072', day: '2026-11-27', balance: 41252.01 });
-  });
-  it('ignores payment SMS', () => {
-    expect(parseBalanceSms('Sent Rs.50.00 From HDFC Bank A/C *3072 To Oberoi Mall On 28/11/26 Ref 133456786018')).toBeNull();
   });
 });

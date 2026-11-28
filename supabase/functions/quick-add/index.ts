@@ -10,7 +10,7 @@
 // Replies with one short sentence for Siri to read out.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { parsePlan } from './parsePlan.ts';
-import { detectIntent, habitScore, isSpendTalk, parseBalanceSms, parseBankSms, parseSpends, sortAnswer } from './intent.ts';
+import { detectIntent, habitScore, isSpendTalk, parseBankSms, parseSpends, sortAnswer } from './intent.ts';
 import { understand, type Action } from './ai.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -58,8 +58,6 @@ const waterTarget = (name: string) => {
 };
 
 /** Same ids/names as DEFAULT_CATEGORIES in src/lib/money.ts (used until the person edits their own). */
-const shortDay = (day: string) => `${Number(day.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(day.slice(5, 7)) - 1]}`;
-
 const DEFAULT_CATS = [
   ['rent', 'Rent'], ['groceries', 'Groceries'], ['eating', 'Eating Out'], ['transport', 'Transport & Fuel'], ['bills', 'Bills/Utilities'],
   ['medical', 'Medical'], ['shopping', 'Shopping'], ['subscriptions', 'Subscriptions'], ['drinks', 'Drinks/Alcohol'], ['trips', 'Trips & Experiences'],
@@ -145,33 +143,6 @@ Deno.serve(async (req) => {
     const { data } = await db.from('expenses').select('id,amount,category,note,payee,mode,source,at,linked,excluded').eq('user_id', user).eq('amount', amount).gte('at', new Date(Date.now() - HOURS_12).toISOString());
     return ((data ?? []) as Row[]).filter((r) => !r.excluded).sort((a, b) => (a.at < b.at ? 1 : -1));
   };
-
-  // The bank's daily balance SMS ("Available Bal in HDFC Bank A/c XX3072 as on yesterday:27-NOV-26 is INR 41,252.01").
-  // Sky compares the drop since the day before with what you logged that day; anything missing waits in To sort.
-  const bal = parseBalanceSms(text);
-  if (bal) {
-    await db.from('bank_balances').upsert({ user_id: user, account: bal.account, day: bal.day, balance: bal.balance }, { onConflict: 'user_id,account,day' });
-    const prevDay = addDays(bal.day, -1);
-    const { data: prev } = await db.from('bank_balances').select('balance').eq('user_id', user).eq('account', bal.account).eq('day', prevDay).maybeSingle();
-    const balText = rupees(bal.balance);
-    if (!prev) return say(`Balance ${balText} noted. From tomorrow Sky checks it against what you logged.`);
-    const drop = Math.round((Number(prev.balance) - bal.balance) * 100) / 100;
-    if (drop <= 0) return say(`Balance ${balText} — up ${rupees(-drop)} on ${shortDay(bal.day)}.`);
-    // What already left this account that day, as far as Sky knows: bank SMS entries (counted or not), and your own UPI / card entries.
-    const { data: rows } = await db.from('expenses').select('amount,source,mode,linked,sms_ref').eq('user_id', user).eq('day', bal.day);
-    const ref = `bal:${bal.account}:${bal.day}`;
-    const logged = ((rows ?? []) as { amount: number | string; source: string; mode: string | null; linked: boolean; sms_ref: string | null }[])
-      .filter((r) => r.sms_ref !== ref && (r.source === 'sms' || r.linked || r.mode === 'UPI' || r.mode === 'Card'))
-      .reduce((n, r) => n + Number(r.amount), 0);
-    const missing = Math.round((drop - logged) * 100) / 100;
-    if (missing < 1) return say(`Balance ${balText} — everything you spent on ${shortDay(bal.day)} is in Sky ✓`);
-    const { error } = await db.from('expenses').insert({
-      id: crypto.randomUUID(), user_id: user, day: bal.day, amount: missing, category: null, mode: 'UPI', note: null,
-      payee: 'Not logged (balance check)', source: 'sms', sms_ref: ref, at: new Date().toISOString(),
-    });
-    if (error?.code === '23505') return say(`Balance ${balText}.`);
-    return say(`Balance ${balText}. ${rupees(missing)} spent on ${shortDay(bal.day)} isn't in Sky — it's waiting in To sort.`);
-  }
 
   // A bank / UPI SMS forwarded by an iPhone automation. It never picks a category itself — it asks.
   const sms = source === 'sms' || /\b(a\/c|acct|account|upi ref|ref no|avl bal|avl lmt)\b/i.test(text) ? parseBankSms(text) : null;
