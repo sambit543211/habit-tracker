@@ -201,17 +201,6 @@ export function Circle({ today }: { today: string }) {
               </div>
             ))}
           </section>
-          {active.some((m) => m.user_id !== me && m.notify === false) && (
-            <p className="-mt-2 text-[12.5px] text-faint">
-              🔕 {active.filter((m) => m.user_id !== me && m.notify === false).map((m) => m.name.split(/\s+/)[0]).join(', ')} hasn't turned on notifications — nudges show in the app until they do.
-            </p>
-          )}
-          {members.some((m) => m.status === 'invited') && (
-            <p className="-mt-2 text-[13px] text-muted">
-              ⏳ Waiting for {members.filter((m) => m.status === 'invited').map((m) => m.name.split(/\s+/)[0]).join(', ')} to accept. You'll get a notification when they do.
-            </p>
-          )}
-
           {push === 'off' && (
             <section className="flex items-center gap-3 rounded-2xl border border-plan/40 bg-plan/10 px-4 py-3">
               <span className="text-[22px]" aria-hidden>🔔</span>
@@ -234,9 +223,7 @@ export function Circle({ today }: { today: string }) {
             </section>
           )}
           {push === 'needs-install' && (
-            <p className="rounded-2xl border border-line px-4 py-3 text-[13px] text-muted">
-              🔔 To get nudges as notifications, add {APP_NAME} to your Home Screen (Share → Add to Home Screen) and open it from there.
-            </p>
+            <p className="px-1 text-[12.5px] text-faint">🔔 For nudge notifications: Share → Add to Home Screen, then open {APP_NAME} from there.</p>
           )}
 
           {/* First step: nothing shared yet → pick a goal together */}

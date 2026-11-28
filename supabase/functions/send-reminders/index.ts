@@ -213,7 +213,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const candidates: { kind: string; title: string; body: string }[] = [];
+    const candidates: { kind: string; title: string; body: string; go?: string }[] = [];
     const seed = (kind: string) => `${p.user_id}:${kind}:${today}`;
     const withName = (s: string) => {
       const out = name ? s.replaceAll('{N}', name) : s.replace(/,? ?\{N\}[,:]? ?/g, '').trim();
@@ -256,6 +256,7 @@ Deno.serve(async (req) => {
               ? withName(pick(['Evening check-in', '{N}, how did today go?', 'Still time today'], seed('evening')))
               : withName(pick(['Plan tomorrow 🌙', 'Tomorrow starts tonight'], seed('evening'))),
           body: parts.join(' · ').replace(/^./, (c) => c.toUpperCase()) + '.',
+          go: left > 0 || pendingPlans.length > 0 ? 'today' : 'plan',
         });
       }
     }
@@ -486,8 +487,10 @@ Deno.serve(async (req) => {
         .select();
       if (!claimed?.length) continue;
 
+      // Tapping opens the exact screen it's about.
+      const go = c.go ?? (/^(circle|win|nudge|cheer|together)/.test(c.kind) ? 'circle' : c.kind === 'quit' ? 'quit' : 'today');
       // Icon number only if the user turned it on; 0 clears it.
-      const payload = JSON.stringify({ title: c.title, body: c.body, tag: c.kind, url: APP_URL, badge: p.icon_badge ? badge : 0 });
+      const payload = JSON.stringify({ title: c.title, body: c.body, tag: c.kind, url: `${APP_URL}?go=${go}`, badge: p.icon_badge ? badge : 0 });
       for (const s of userSubs) {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600 });

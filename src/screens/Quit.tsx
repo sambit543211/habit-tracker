@@ -42,7 +42,8 @@ function QuitDashboard({ today, q, onEdit }: { today: string; q: QuitSettings; o
   const showToast = useUI((s) => s.showToast);
   const [now, setNow] = useState(Date.now());
   const [picking, setPicking] = useState(false);
-  const [craving, setCraving] = useState(false);
+  const craving = useUI((s) => s.craving);
+  const setCraving = useUI((s) => s.setCraving);
   const [allMilestones, setAllMilestones] = useState(false);
   const cur = q.currency ?? defaultCurrency();
 

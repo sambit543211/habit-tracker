@@ -10,7 +10,7 @@
 // Replies with one short sentence for Siri to read out.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { parsePlan } from './parsePlan.ts';
-import { detectIntent, habitScore, isSpendTalk, parseBankSms, parseSpends, sortAnswer } from './intent.ts';
+import { detectIntent, habitScore, isSpendTalk, parseBalanceSms, parseBankSms, parseSpends, sortAnswer } from './intent.ts';
 import { understand, type Action } from './ai.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -58,6 +58,8 @@ const waterTarget = (name: string) => {
 };
 
 /** Same ids/names as DEFAULT_CATEGORIES in src/lib/money.ts (used until the person edits their own). */
+const shortDay = (day: string) => `${Number(day.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(day.slice(5, 7)) - 1]}`;
+
 const DEFAULT_CATS = [
   ['rent', 'Rent'], ['groceries', 'Groceries'], ['eating', 'Eating Out'], ['transport', 'Transport & Fuel'], ['bills', 'Bills/Utilities'],
   ['medical', 'Medical'], ['shopping', 'Shopping'], ['subscriptions', 'Subscriptions'], ['drinks', 'Drinks/Alcohol'], ['trips', 'Trips & Experiences'],
@@ -91,15 +93,19 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return say('Send a POST with {"text": "…"}', 405);
   const key = req.headers.get('x-sky-key')?.trim();
   if (!key || key.length < 20) return say('Sky key missing. Set it up in Sky → Me → Settings → Siri.', 401);
-  const { data: profile } = await db.from('profiles').select('user_id,timezone,wake_time,money').eq('shortcut_key_hash', await sha256(key)).maybeSingle();
+  const { data: profile } = await db.from('profiles').select('user_id,timezone,wake_time,money,quit').eq('shortcut_key_hash', await sha256(key)).maybeSingle();
   if (!profile) return say("That Sky key isn't valid any more. Make a new one in Sky → Me → Settings → Siri.", 401);
 
   let text = '';
   let source = '';
+  // menu: true → when Sky asks "what was it?", the reply is the question on line 1 and one choice per line after it,
+  // for the shortcut's "Choose from List" (tap instead of typing).
+  let menu = false;
   try {
     const body = await req.json();
     text = String(body?.text ?? '').trim();
     source = String(body?.source ?? '');
+    menu = body?.menu === true || body?.menu === 'true' || body?.menu === 1;
   } catch {
     text = (await req.text().catch(() => '')).trim();
   }
@@ -108,11 +114,24 @@ Deno.serve(async (req) => {
   const today = todayIn(profile.timezone || 'UTC');
 
   // ---------- Money ----------
-  type Money = { categories?: { id: string; name: string }[]; merchants?: Record<string, string> } | null;
+  type Money = { categories?: { id: string; name: string; emoji?: string }[]; merchants?: Record<string, string> } | null;
   const money = (profile.money ?? null) as Money;
   const categories = money?.categories?.length ? money.categories.map((c) => ({ id: c.id, name: c.name })) : DEFAULT_CATS;
   const merchants = money?.merchants ?? {};
   const catName = (id?: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
+  const EMOJI: Record<string, string> = {
+    rent: '🏠', groceries: '🥒', eating: '🍜', transport: '🚕', bills: '🧾', medical: '💊', shopping: '🛍️', subscriptions: '📺',
+    drinks: '🍺', trips: '🏝️', entertainment: '🎬', grooming: '💈', laundry: '🧺', investments: '📈', other: '❓',
+  };
+  const emojiOf = (id: string) => money?.categories?.find((c) => c.id === id)?.emoji || EMOJI[id] || '•';
+  /** The question, then one tappable choice per line: special answers first, then your categories, most used first. */
+  const asMenu = async (question: string, first: string[], hint?: string) => {
+    const { data } = await db.from('expenses').select('category').eq('user_id', user).gte('day', addDays(today, -60)).not('category', 'is', null);
+    const uses = new Map<string, number>();
+    for (const r of (data ?? []) as { category: string }[]) uses.set(r.category, (uses.get(r.category) ?? 0) + 1);
+    const cats = [...categories].sort((a, b) => (b.id === hint ? 1 : 0) - (a.id === hint ? 1 : 0) || (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0));
+    return say([question, ...first, ...cats.map((c) => `${emojiOf(c.id)} ${c.name}`), "❌ Don't count"].join('\n'));
+  };
   const learn = async (note: string | null | undefined, category: string | null | undefined) => {
     const key = merchantKey(note);
     if (!key || !category || merchants[key] === category) return;
@@ -126,6 +145,33 @@ Deno.serve(async (req) => {
     const { data } = await db.from('expenses').select('id,amount,category,note,payee,mode,source,at,linked,excluded').eq('user_id', user).eq('amount', amount).gte('at', new Date(Date.now() - HOURS_12).toISOString());
     return ((data ?? []) as Row[]).filter((r) => !r.excluded).sort((a, b) => (a.at < b.at ? 1 : -1));
   };
+
+  // The bank's daily balance SMS ("Available Bal in HDFC Bank A/c XX3072 as on yesterday:27-NOV-26 is INR 41,252.01").
+  // Sky compares the drop since the day before with what you logged that day; anything missing waits in To sort.
+  const bal = parseBalanceSms(text);
+  if (bal) {
+    await db.from('bank_balances').upsert({ user_id: user, account: bal.account, day: bal.day, balance: bal.balance }, { onConflict: 'user_id,account,day' });
+    const prevDay = addDays(bal.day, -1);
+    const { data: prev } = await db.from('bank_balances').select('balance').eq('user_id', user).eq('account', bal.account).eq('day', prevDay).maybeSingle();
+    const balText = rupees(bal.balance);
+    if (!prev) return say(`Balance ${balText} noted. From tomorrow Sky checks it against what you logged.`);
+    const drop = Math.round((Number(prev.balance) - bal.balance) * 100) / 100;
+    if (drop <= 0) return say(`Balance ${balText} — up ${rupees(-drop)} on ${shortDay(bal.day)}.`);
+    // What already left this account that day, as far as Sky knows: bank SMS entries (counted or not), and your own UPI / card entries.
+    const { data: rows } = await db.from('expenses').select('amount,source,mode,linked,sms_ref').eq('user_id', user).eq('day', bal.day);
+    const ref = `bal:${bal.account}:${bal.day}`;
+    const logged = ((rows ?? []) as { amount: number | string; source: string; mode: string | null; linked: boolean; sms_ref: string | null }[])
+      .filter((r) => r.sms_ref !== ref && (r.source === 'sms' || r.linked || r.mode === 'UPI' || r.mode === 'Card'))
+      .reduce((n, r) => n + Number(r.amount), 0);
+    const missing = Math.round((drop - logged) * 100) / 100;
+    if (missing < 1) return say(`Balance ${balText} — everything you spent on ${shortDay(bal.day)} is in Sky ✓`);
+    const { error } = await db.from('expenses').insert({
+      id: crypto.randomUUID(), user_id: user, day: bal.day, amount: missing, category: null, mode: 'UPI', note: null,
+      payee: 'Not logged (balance check)', source: 'sms', sms_ref: ref, at: new Date().toISOString(),
+    });
+    if (error?.code === '23505') return say(`Balance ${balText}.`);
+    return say(`Balance ${balText}. ${rupees(missing)} spent on ${shortDay(bal.day)} isn't in Sky — it's waiting in To sort.`);
+  }
 
   // A bank / UPI SMS forwarded by an iPhone automation. It never picks a category itself — it asks.
   const sms = source === 'sms' || /\b(a\/c|acct|account|upi ref|ref no|avl bal|avl lmt)\b/i.test(text) ? parseBankSms(text) : null;
@@ -153,10 +199,14 @@ Deno.serve(async (req) => {
     });
     if (error?.code === '23505') return say('Already logged.');
     if (error) return say("Sorry, I couldn't log that payment.", 500);
-    if (mine)
-      return say(`${rupees(sms.amount)}${to} — has this been recorded already as your ${rupees(sms.amount)} ${catName(mine.category)} entry? Say yes if it's the same, otherwise what was it?`);
     const hint = merchants[merchantKey(sms.merchant)];
-    return say(`${rupees(sms.amount)}${to} — what was it?${hint ? ` Last time: ${catName(hint)}.` : ''}`);
+    if (mine) {
+      const q = `${rupees(sms.amount)}${to} — has this been recorded already as your ${rupees(sms.amount)} ${catName(mine.category)} entry?`;
+      return menu ? asMenu(`${q} If not, what was it?`, ['✅ Yes, same payment'], hint) : say(`${q} Say yes if it's the same, otherwise what was it?`);
+    }
+    return menu
+      ? asMenu(`${rupees(sms.amount)}${to} — what was it?`, [], hint)
+      : say(`${rupees(sms.amount)}${to} — what was it?${hint ? ` Last time: ${catName(hint)}.` : ''}`);
   }
 
   // Your answer to "what was it?" (sent by the SMS shortcut): files the latest bank payment waiting to be sorted.
@@ -183,6 +233,19 @@ Deno.serve(async (req) => {
     await db.from('expenses').update({ category }).eq('user_id', user).eq('id', r.id);
     await learn(r.payee, category);
     return say(`Filed ${amount} as ${catName(category)}.${r.payee ? ` I'll remember ${r.payee}.` : ''}`);
+  }
+
+  // Quit smoking by voice: "Sky, craving" coaches you through it; "craving passed" logs the win.
+  const quit = profile.quit as { enabled?: boolean; triggers?: { id: string; instead?: string }[] } | null;
+  if (quit?.enabled && /\b(crav\w*|urge to smoke|want (?:a|to) smoke|need a (?:smoke|cigarette))\b/i.test(text)) {
+    if (/\b(passed|gone|beat|beaten|over|done|resisted|didn'?t smoke)\b/i.test(text)) {
+      await db.from('smoke_events').insert({ id: crypto.randomUUID(), user_id: user, day: today, at: new Date().toISOString(), kind: 'craving_passed' });
+      const { count } = await db.from('smoke_events').select('kind', { count: 'exact', head: true }).eq('user_id', user).eq('kind', 'craving_passed').gte('day', addDays(today, -6));
+      return say(`Craving beaten 💪 About 20 minutes of life won back.${count ? ` That's ${count} this week.` : ''}`);
+    }
+    const plans = (quit.triggers ?? []).filter((t) => t.instead).map((t) => t.instead!);
+    const plan = plans.length ? ` Your plan: ${plans[Math.floor(Math.random() * plans.length)].replace(/\.$/, '')}.` : '';
+    return say(`It peaks and fades in about 3 minutes. Breathe in for 4, out for 6.${plan} Drink a glass of water. When it passes, say "Sky, craving passed".`);
   }
 
   const wake = profile.wake_time ? String(profile.wake_time).slice(0, 5) : '08:00';

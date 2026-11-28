@@ -210,13 +210,15 @@ export interface Expense {
   /** Cash, UPI, Card… */
   mode?: string;
   note?: string;
-  source?: 'app' | 'voice' | 'sms';
+  source?: 'app' | 'voice' | 'sms' | 'import';
   /** Who the bank says you paid (bank SMS) */
   payee?: string;
   /** Your entry and the bank SMS were matched as one payment */
   linked?: boolean;
   /** "Don't count": own-account transfer, money lent… kept but left out of totals */
   excluded?: boolean;
+  /** Hash of the bank SMS it came from (so the same SMS is never logged twice) */
+  smsRef?: string;
   /** Receipt photo: path in the private "receipts" storage bucket */
   receipt?: string;
   /** When it was logged (ms) */
@@ -238,6 +240,20 @@ export interface MoneySettings {
   modes: string[];
   /** Learned shop → category, e.g. { blinkit: 'groceries' } */
   merchants: Record<string, string>;
+  /** Monthly budget for everything (₹). If unset, the category budgets add up. */
+  budget?: number;
+  /** One-tap expenses you add often (rent, maid, auto) */
+  favorites?: FavoriteExpense[];
+}
+
+export interface FavoriteExpense {
+  id: string;
+  amount: number;
+  category: string;
+  note?: string;
+  mode?: string;
+  /** Adds itself every month on this day (rent, subscriptions) */
+  monthlyDay?: number;
 }
 
 /** Anything a "missed" sheet can be opened for. */

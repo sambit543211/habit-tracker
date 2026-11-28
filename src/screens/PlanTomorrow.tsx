@@ -8,7 +8,9 @@ import { isEvening } from '../lib/useToday';
 import { PlanRows } from '../components/PlanRows';
 import { DayCalendar } from '../components/DayCalendar';
 import { PlusIcon, StarIcon } from '../components/icons';
-import { dayProfile, fmtDuration, freeFromNow, sinceWake, timeBudget, windowLength } from '../lib/time';
+import { dayProfile, fmtDuration, fmtTime, freeFromNow, sinceWake, timeBudget, windowLength } from '../lib/time';
+import { parsePlan } from '../lib/parsePlan';
+import { haptic } from '../lib/feedback';
 import type { Plan } from '../types';
 import { planMetaText } from '../lib/planMeta';
 
@@ -89,14 +91,7 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
           </ul>
         )}
         {musts.length > MUST_LIMIT && <p className="mt-2 px-1 text-[13px] text-miss">More than 3 must-dos dilutes focus. Demote one?</p>}
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          onClick={() => editPlan({ day })}
-          className="mt-2.5 flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-plan/50 bg-plan/10 py-3.5 text-[15px] font-semibold text-plan"
-        >
-          <PlusIcon size={18} strokeWidth={2.6} />
-          Add a plan for {which === 'today' ? 'today' : 'tomorrow'}
-        </motion.button>
+        <QuickPlan day={day} label={which === 'today' ? 'today' : 'tomorrow'} onMore={() => editPlan({ day })} />
       </section>
 
       <section>
@@ -159,4 +154,46 @@ function PlanMeta({ plan }: { plan: Plan }) {
   const text = planMetaText(plan);
   if (!text) return null;
   return <div className={`truncate text-[12.5px] ${plan.carryCount >= 3 ? 'text-miss' : 'text-muted'}`}>{text}</div>;
+}
+
+/** Type a plan and press return — "gym at 7 for 1h" gets its time. Stays open for the next one. */
+function QuickPlan({ day, label, onMore }: { day: string; label: string; onMore: () => void }) {
+  const [text, setText] = useState('');
+  const addPlan = useStore((s) => s.addPlan);
+  const wake = useStore((s) => s.profile.wake);
+  const showToast = useUI((s) => s.showToast);
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    const p = parsePlan(t, Number(wake.slice(0, 2)));
+    if (!p.title) return;
+    haptic(8);
+    const title = p.title.charAt(0).toUpperCase() + p.title.slice(1);
+    addPlan(day, title, false, { start: p.start, duration: p.start ? (p.duration ?? 30) : undefined });
+    setText('');
+    showToast(`Added · ${title}${p.start ? ` · ${fmtTime(p.start)}` : ''}`, { tone: 'plan' });
+  };
+  return (
+    <div className="mt-2.5 flex items-center gap-2 rounded-2xl border border-dashed border-plan/50 bg-plan/10 py-1 pr-1 pl-4">
+      <PlusIcon size={18} strokeWidth={2.6} className="shrink-0 text-plan" />
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && add()}
+        enterKeyHint="done"
+        placeholder={`Add a plan for ${label}… (e.g. gym at 7)`}
+        aria-label={`Add a plan for ${label}`}
+        className="min-h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-plan/70"
+      />
+      {text.trim() ? (
+        <button onClick={add} className="min-h-10 shrink-0 rounded-xl bg-plan px-3.5 text-[14px] font-semibold text-white">
+          Add
+        </button>
+      ) : (
+        <button onClick={onMore} className="min-h-10 shrink-0 rounded-xl px-3 text-[13px] font-semibold text-plan" aria-label="Add with details">
+          Details
+        </button>
+      )}
+    </div>
+  );
 }

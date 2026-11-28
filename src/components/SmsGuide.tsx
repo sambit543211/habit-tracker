@@ -50,6 +50,26 @@ export function SmsGuide({ open, onClose }: { open: boolean; onClose: () => void
       Card payments too? Make the same automation for <Copy t="debited" /> (and <Copy t="spent" /> if your card SMS says that).
     </>,
   ];
+  // Upgrade: tap a category from a list instead of typing it.
+  const menuSteps: ReactNode[] = [
+    <>
+      In <B>{APP_NAME} SMS</B>, first Get Contents of URL → Request Body → <B>Add new field → Text</B>: key <Copy t="menu" />, value <Copy t="true" />. {APP_NAME} now
+      replies with the question on the first line and one category per line.
+    </>,
+    <>
+      Inside the If, delete <B>Ask for Input</B>. Add <B>Split Text</B> (Contents of URL, by <B>New Lines</B>).
+    </>,
+    <>
+      Add <B>Get Item from List</B> → <B>First Item</B> (that's the question). Add another <B>Get Item from List</B> → <B>Items in Range</B> <Copy t="2" /> to <Copy t="40" /> (the
+      choices), both from Split Text.
+    </>,
+    <>
+      Add <B>Choose from List</B> with the Items in Range; tap <B>Prompt</B> and pick the first <B>Item from List</B>.
+    </>,
+    <>
+      In the second Get Contents of URL (source <B>sort</B>), set <B>text</B> = <B>Chosen Item</B>. Now a payment pops up a list — one tap and it's filed.
+    </>,
+  ];
   return (
     <Sheet open={open} onClose={onClose}>
       <div className="text-[13px] font-medium tracking-wide text-plan uppercase">Auto-log payments</div>
@@ -65,6 +85,24 @@ export function SmsGuide({ open, onClose }: { open: boolean; onClose: () => void
           </li>
         ))}
       </ol>
+      <h3 className="mt-6 text-[16px] font-semibold">Tap instead of type</h3>
+      <p className="mt-0.5 text-[13.5px] text-muted">Optional: pick the category from a list when a payment comes in.</p>
+      <ol className="mt-3 flex flex-col gap-3">
+        {menuSteps.map((s, i) => (
+          <li key={i} className="flex gap-3 text-[14px] leading-relaxed text-muted">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-[12px] font-bold text-text">{i + 1}</span>
+            <span>{s}</span>
+          </li>
+        ))}
+      </ol>
+
+      <h3 className="mt-6 text-[16px] font-semibold">Catch payments the automation missed</h3>
+      <p className="mt-1 text-[14px] leading-relaxed text-muted">
+        iPhone sometimes skips an automation. HDFC texts your balance every morning (“Available Bal … as on yesterday”), so {APP_NAME} can check it: if more money left
+        than you logged, the difference waits in <B>To sort</B>. One more automation: <B>Message</B> → Message Contains <Copy t="Available Bal" /> → <B>Run Immediately</B> →
+        Run Shortcut <B>{APP_NAME} SMS</B>. It starts checking from the second morning. You can also copy any SMS and tap <B>📋 Paste SMS</B> on Daily.
+      </p>
+
       <p className="mt-4 rounded-2xl bg-surface-2 px-3 py-2.5 text-[12.5px] text-faint">
         🔒 {APP_NAME} never reads your inbox — your iPhone sends only messages with those words, only to your own {APP_NAME}. Credits and OTPs are ignored, the same SMS is never logged twice, and the date written in the SMS is used. Didn't answer? It waits in <B>To sort</B>.
       </p>

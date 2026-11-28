@@ -43,6 +43,13 @@ export default function App() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  // Deep links (?go=…) from notifications and shortcuts: open the exact screen, then tidy the address.
+  useEffect(() => {
+    const go = new URLSearchParams(location.search).get('go');
+    if (!go) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    openDeepLink(go);
+  }, []);
   const { today, hour } = useToday();
   const tomorrowEmpty = useStore((s) => !s.plans.some((p) => p.day === addDays(today, 1)));
 
@@ -127,4 +134,15 @@ function Splash() {
       </motion.div>
     </div>
   );
+}
+
+/** ?go=today|plan|insights|circle|quit|craving|money|expense|sort */
+function openDeepLink(go: string) {
+  const ui = useUI.getState();
+  const money = ['money', 'expense', 'sort', 'mstats', 'budget'].includes(go);
+  ui.setMode(money ? 'money' : 'habits');
+  const tab = ({ today: 'today', plan: 'plan', insights: 'insights', circle: 'circle', quit: 'quit', craving: 'quit', money: 'money', expense: 'money', sort: 'money', mstats: 'mstats', budget: 'budget' } as const)[go as 'today'];
+  if (tab) ui.setTab(tab);
+  if (go === 'craving') ui.setCraving(true);
+  if (go === 'expense') ui.openExpense('new');
 }

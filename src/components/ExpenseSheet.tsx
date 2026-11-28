@@ -1,15 +1,27 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useStore, useUI } from '../store';
 import { Sheet } from './Sheet';
-import { addDays } from '../lib/date';
+import { addDays, formatDay } from '../lib/date';
 import { inr, merchantKey, moneyOf, sourceLabel } from '../lib/money';
 import { Switch } from './Switch';
 import { haptic } from '../lib/feedback';
 import { receiptsAvailable, receiptUrl, removeReceipt, stamp, uploadReceipt } from '../lib/receipts';
+import type { MoneyCategory } from '../types';
 
-/** Add or edit an expense: amount → category → (mode, note, day). Two taps for the usual case. */
+/** "120+45-5" → 160 (only + and −, like a shop calculator). NaN when unfinished. */
+export function evalAmount(expr: string) {
+  const parts = expr.replace(/,/g, '').match(/[+-]?[^+-]+/g);
+  if (!parts) return NaN;
+  const n = parts.reduce((sum, p) => sum + parseFloat(p), 0);
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Add or edit an expense. New: type the amount on the keypad, tap a category — saved.
+ * Note, date, payment mode, receipt and "favourite" sit one tap away under "More".
+ */
 export function ExpenseSheet({ today }: { today: string }) {
   const target = useUI((s) => s.expense);
   const closeSheet = () => useUI.getState().openExpense(null);
@@ -19,17 +31,21 @@ export function ExpenseSheet({ today }: { today: string }) {
   const showToast = useUI((s) => s.showToast);
   const editing = target && target !== 'new' ? expenses.find((e) => e.id === target) : undefined;
 
-  const [amount, setAmount] = useState('');
+  const [expr, setExpr] = useState('');
   const [category, setCategory] = useState<string | undefined>();
-  const [picked, setPicked] = useState(false); // category chosen by hand (don't auto-guess over it)
   const [mode, setMode] = useState<string | undefined>();
   const [note, setNote] = useState('');
   const [day, setDay] = useState(today);
-  const [all, setAll] = useState(false);
+  const [more, setMore] = useState(false);
+  const [allCats, setAllCats] = useState(false);
+  const [keypad, setKeypad] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [count, setCount] = useState(true);
+  const [fav, setFav] = useState(false);
+  const [monthly, setMonthly] = useState(false);
   const [receipt, setReceipt] = useState<string | undefined>();
   const [uploading, setUploading] = useState(false);
+  const [shake, setShake] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   // Photos uploaded in this sheet that aren't saved yet (removed again if you close without saving).
   const fresh = useRef<string[]>([]);
@@ -50,209 +66,286 @@ export function ExpenseSheet({ today }: { today: string }) {
 
   useEffect(() => {
     if (!target) return;
-    setAmount(editing ? String(editing.amount) : '');
+    setExpr(editing ? String(editing.amount) : '');
     setCategory(editing?.category);
-    setPicked(!!editing?.category);
     setMode(editing?.mode ?? lastMode ?? money.modes[0]);
     setNote(editing?.note ?? '');
     setDay(editing?.day ?? today);
-    setAll(false);
+    setMore(!!editing);
+    setAllCats(false);
+    setKeypad(!editing);
     setConfirm(false);
     setCount(!editing?.excluded);
+    setFav(false);
+    setMonthly(false);
     setReceipt(editing?.receipt);
     fresh.current = [];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  const amountRef = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    if (target === 'new') amountRef.current?.focus({ preventScroll: true });
-  }, [target]);
-
-  // Typing a shop you've used before picks its category.
+  const value = evalAmount(expr);
+  const hasOp = /\d[+-]/.test(expr);
   const learned = money.merchants[merchantKey(note)];
-  useEffect(() => {
-    if (!picked && learned) setCategory(learned);
-  }, [learned, picked]);
 
-  const value = Math.round(parseFloat(amount.replace(/,/g, '')) * 100) / 100;
-  const ok = value > 0 && value < 10_000_000 && !!category;
-  const cat = money.categories.find((c) => c.id === category);
+  const press = (k: string) => {
+    haptic(4);
+    setExpr((x) => {
+      if (k === '⌫') return x.slice(0, -1);
+      if (k === '=') return Number.isFinite(evalAmount(x)) ? String(evalAmount(x)) : x;
+      if (k === '+' || k === '-') return !x || /[+-]$/.test(x) ? x : x + k;
+      if (k === '.') return /\.\d*$/.test(x.split(/[+-]/).pop() ?? '') ? x : x + (/\d$/.test(x) ? '.' : '0.');
+      const last = x.split(/[+-]/).pop() ?? '';
+      if (/\.\d\d$/.test(last)) return x; // paise: two digits
+      return (x === '0' ? '' : x) + k;
+    });
+  };
 
-  const save = () => {
-    if (!ok) return;
-    const data = { amount: value, category, mode, note: note.trim() || undefined, day, excluded: count ? undefined : true, receipt };
-    // The old photo goes once a new one (or none) is saved.
+  const save = (cat = category) => {
+    if (!(value > 0 && value < 10_000_000)) {
+      setShake((n) => n + 1);
+      haptic([10, 40, 10]);
+      return;
+    }
+    if (!cat) return;
+    const c = money.categories.find((x) => x.id === cat);
+    const data = { amount: value, category: cat, mode, note: note.trim() || undefined, day, excluded: count ? undefined : true, receipt };
     if (editing?.receipt && editing.receipt !== receipt) void removeReceipt(editing.receipt);
     fresh.current = [];
-    // Same amount as a bank payment? Daily asks "Has this been recorded already?" — nothing is merged silently.
+    let id = editing?.id;
     if (editing) updateExpense(editing.id, data);
-    else addExpense({ ...data, source: 'app' });
-    // Remember the shop: what you typed, or who the bank says you paid.
+    else id = addExpense({ ...data, source: 'app' });
+    // Remember the shop, and the favourite if you starred it.
     const learnKeys = [merchantKey(note), merchantKey(editing?.payee)].filter(Boolean);
-    if (learnKeys.some((k) => money.merchants[k] !== category))
-      setMoney({ merchants: { ...money.merchants, ...Object.fromEntries(learnKeys.map((k) => [k, category!])) } });
+    const patch: Parameters<typeof setMoney>[0] = {};
+    if (learnKeys.some((k) => money.merchants[k] !== cat)) patch.merchants = { ...money.merchants, ...Object.fromEntries(learnKeys.map((k) => [k, cat])) };
+    if (fav)
+      patch.favorites = [
+        ...(money.favorites ?? []),
+        { id: crypto.randomUUID(), amount: value, category: cat, note: note.trim() || undefined, mode, monthlyDay: monthly ? Math.min(28, Number(day.slice(8))) : undefined },
+      ];
+    if (Object.keys(patch).length) setMoney(patch);
     haptic(12);
-    showToast(`${inr(value)} · ${cat?.emoji} ${cat?.name}`, { tone: 'plan' });
+    showToast(`${inr(value)} · ${c?.emoji} ${c?.name}`, { tone: 'plan', undo: editing ? undefined : () => id && removeExpense(id) });
     closeSheet();
   };
 
-  const chip = (on: boolean) => `min-h-10 rounded-full border px-3 text-[13.5px] font-medium ${on ? 'border-plan bg-plan/15 text-text' : 'border-line bg-surface-2 text-muted'}`;
-  const shown = all ? ordered : ordered.slice(0, 8);
+  const pickCategory = (c: MoneyCategory) => {
+    setCategory(c.id);
+    // New expense: the category tap is the save.
+    if (!editing) save(c.id);
+  };
+
+  const chip = (on: boolean) => `min-h-9 rounded-full border px-3 text-[13px] font-medium ${on ? 'border-plan bg-plan/15 text-text' : 'border-line bg-surface-2 text-muted'}`;
+  const shown = allCats ? ordered : ordered.slice(0, 8);
+  const dayLabel = day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : formatDay(day, { day: 'numeric', month: 'short' });
 
   return (
     <Sheet open={!!target} onClose={close}>
-      <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{editing ? 'Edit expense' : 'New expense'}</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[17px] font-semibold text-muted">{editing ? 'Edit expense' : 'New expense'}</h2>
+        {editing && <span className="truncate text-[12.5px] text-faint">{sourceLabel(editing)}</span>}
+      </div>
       {editing && (
-        <p className="mt-1 text-[13px] text-muted">
-          {sourceLabel(editing)}
-          {editing.payee ? ` · paid to ${editing.payee}` : ''}
-          <span className="block text-[12.5px] text-faint">
-            Added {stamp(editing.at)}
-            {editing.editedAt && editing.editedAt - editing.at > 60_000 ? ` · edited ${stamp(editing.editedAt)}` : ''}
-          </span>
+        <p className="text-[12.5px] text-faint">
+          {editing.payee ? `Paid to ${editing.payee} · ` : ''}Added {stamp(editing.at)}
+          {editing.editedAt && editing.editedAt - editing.at > 60_000 ? ` · edited ${stamp(editing.editedAt)}` : ''}
         </p>
       )}
 
-      <div className="mt-4 flex items-baseline gap-1 border-b-2 border-plan pb-1">
-        <span className="text-[34px] font-bold text-muted">₹</span>
-        <input
-          ref={amountRef}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))}
-          inputMode="decimal"
-          enterKeyHint="done"
-          placeholder="0"
-          aria-label="Amount in rupees"
-          style={{ fontSize: 40, lineHeight: 1.1 }}
-          className="w-full bg-transparent font-bold tabular outline-none placeholder:text-faint"
-        />
-      </div>
+      {/* Amount */}
+      <motion.button
+        key={shake}
+        animate={shake ? { x: [0, -8, 8, -5, 5, 0] } : {}}
+        transition={{ duration: 0.35 }}
+        onClick={() => setKeypad(true)}
+        className="mt-2 flex w-full items-baseline gap-1 border-b-2 border-plan pb-1 text-left"
+        aria-label={`Amount: ${expr || 'empty'}`}
+      >
+        <span className="text-[30px] font-bold text-muted">₹</span>
+        <span className={`min-w-0 flex-1 truncate text-[38px] leading-tight font-bold tabular ${expr ? '' : 'text-faint'}`}>{expr || '0'}</span>
+        {hasOp && Number.isFinite(value) && <span className="shrink-0 text-[15px] font-semibold text-muted tabular">= {inr(value)}</span>}
+      </motion.button>
 
-      <div className="mt-4 text-[13px] font-medium text-muted">Category</div>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {shown.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => {
-              setCategory(c.id);
-              setPicked(true);
-            }}
-            aria-pressed={category === c.id}
-            className={chip(category === c.id)}
-          >
-            {c.emoji} {c.name}
-          </button>
-        ))}
-        {!all && ordered.length > 8 && (
-          <button onClick={() => setAll(true)} className="min-h-10 rounded-full px-3 text-[13.5px] font-medium text-plan">
-            More…
-          </button>
-        )}
-      </div>
-      {learned && !picked && <p className="mt-1.5 text-[12.5px] text-faint">Guessed from “{note.trim()}” — tap another to change.</p>}
+      {/* Details, one tap away */}
+      <button onClick={() => setMore((v) => !v)} className="mt-2 flex w-full items-center gap-1.5 text-left text-[13px] text-muted">
+        <span className="rounded-full bg-surface-2 px-2.5 py-1">📅 {dayLabel}</span>
+        <span className="rounded-full bg-surface-2 px-2.5 py-1">{mode ?? 'Mode'}</span>
+        {note.trim() && <span className="truncate rounded-full bg-surface-2 px-2.5 py-1">📝 {note.trim()}</span>}
+        {receipt && <span className="rounded-full bg-surface-2 px-2.5 py-1">📎</span>}
+        {!count && <span className="rounded-full bg-surface-2 px-2.5 py-1">Not counted</span>}
+        <span className="ml-auto shrink-0 font-medium text-plan">{more ? 'Less' : 'More'}</span>
+      </button>
 
-      <div className="mt-4 text-[13px] font-medium text-muted">Paid with</div>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {money.modes.map((m) => (
-          <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={chip(mode === m)}>
-            {m}
-          </button>
-        ))}
-      </div>
-
-      <input
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="Note or shop (e.g. Blinkit)"
-        aria-label="Note"
-        className="mt-4 w-full rounded-2xl border border-line bg-surface-2 px-4 py-3.5 outline-none focus:border-line-strong placeholder:text-faint"
-      />
-
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <button onClick={() => setDay(today)} aria-pressed={day === today} className={chip(day === today)}>
-          Today
-        </button>
-        <button onClick={() => setDay(addDays(today, -1))} aria-pressed={day === addDays(today, -1)} className={chip(day === addDays(today, -1))}>
-          Yesterday
-        </button>
-        <input
-          type="date"
-          value={day}
-          max={today}
-          onChange={(e) => e.target.value && setDay(e.target.value)}
-          aria-label="Date"
-          className="min-h-10 rounded-full border border-line bg-surface-2 px-3 text-[13.5px] text-muted"
-        />
-      </div>
-
-      {receiptsAvailable && (
-        <div className="mt-3">
+      {more && (
+        <div className="mt-2 flex flex-col gap-2.5 rounded-2xl bg-surface-2/60 p-3">
           <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={async (ev) => {
-              const f = ev.target.files?.[0];
-              ev.target.value = '';
-              if (!f) return;
-              setUploading(true);
-              try {
-                const path = await uploadReceipt(f);
-                fresh.current.push(path);
-                setReceipt(path);
-              } catch (err) {
-                showToast(err instanceof Error ? err.message : "Couldn't add the photo", { tone: 'miss' });
-              } finally {
-                setUploading(false);
-              }
-            }}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onFocus={() => setKeypad(false)}
+            placeholder="Note or shop (e.g. Blinkit)"
+            aria-label="Note"
+            className="w-full rounded-xl border border-line bg-surface px-3.5 py-3 outline-none focus:border-line-strong placeholder:text-faint"
           />
-          {receipt ? (
-            <ReceiptThumb path={receipt} onReplace={() => fileRef.current?.click()} onRemove={() => setReceipt(undefined)} />
-          ) : (
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong/60 text-[14px] font-medium text-muted disabled:opacity-60"
-            >
-              {uploading ? 'Uploading…' : '📎 Add receipt or screenshot'}
+          {learned && learned !== category && (
+            <button onClick={() => setCategory(learned)} className="self-start text-[12.5px] text-plan">
+              Last time “{note.trim()}” was {money.categories.find((c) => c.id === learned)?.name} — use that
             </button>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button onClick={() => setDay(today)} aria-pressed={day === today} className={chip(day === today)}>
+              Today
+            </button>
+            <button onClick={() => setDay(addDays(today, -1))} aria-pressed={day === addDays(today, -1)} className={chip(day === addDays(today, -1))}>
+              Yesterday
+            </button>
+            <input
+              type="date"
+              value={day}
+              max={today}
+              onChange={(e) => e.target.value && setDay(e.target.value)}
+              aria-label="Date"
+              className="min-h-9 rounded-full border border-line bg-surface px-3 text-[13px] text-muted"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {money.modes.map((m) => (
+              <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={chip(mode === m)}>
+                {m}
+              </button>
+            ))}
+          </div>
+          {receiptsAvailable && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={async (ev) => {
+                  const f = ev.target.files?.[0];
+                  ev.target.value = '';
+                  if (!f) return;
+                  setUploading(true);
+                  try {
+                    const path = await uploadReceipt(f);
+                    fresh.current.push(path);
+                    setReceipt(path);
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : "Couldn't add the photo", { tone: 'miss' });
+                  } finally {
+                    setUploading(false);
+                  }
+                }}
+              />
+              {receipt ? (
+                <ReceiptThumb path={receipt} onReplace={() => fileRef.current?.click()} onRemove={() => setReceipt(undefined)} />
+              ) : (
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading}
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong/60 text-[13.5px] font-medium text-muted disabled:opacity-60"
+                >
+                  {uploading ? 'Uploading…' : '📎 Add receipt or screenshot'}
+                </button>
+              )}
+            </>
+          )}
+          <Row title="Count it" sub="Off for transfers to yourself, money lent, refunds…">
+            <Switch on={count} onChange={setCount} label="Count this expense" />
+          </Row>
+          {!editing && (
+            <Row title="⭐ Favourite" sub="One tap to add it again from Daily">
+              <Switch on={fav} onChange={setFav} label="Save as favourite" />
+            </Row>
+          )}
+          {fav && (
+            <Row title="Add it every month" sub={`On the ${Math.min(28, Number(day.slice(8)))}th — for rent, subscriptions`}>
+              <Switch on={monthly} onChange={setMonthly} label="Repeat every month" />
+            </Row>
           )}
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
-        <div>
-          <div className="text-[14.5px] font-medium">Count it</div>
-          <div className="text-[12.5px] text-faint">Off for transfers to yourself, money lent, refunds…</div>
-        </div>
-        <Switch on={count} onChange={setCount} label="Count this expense" />
+      {/* Category: for a new expense, tapping one saves it */}
+      <div className="mt-3 flex items-baseline justify-between">
+        <span className="text-[13px] font-medium text-muted">{editing ? 'Category' : 'Tap a category to save'}</span>
+      </div>
+      <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+        {shown.map((c) => (
+          <motion.button
+            key={c.id}
+            whileTap={{ scale: 0.92 }}
+            onClick={() => pickCategory(c)}
+            aria-pressed={category === c.id}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 ${category === c.id ? 'border-plan bg-plan/15' : 'border-transparent bg-surface-2'}`}
+          >
+            <span className="text-[22px] leading-none" aria-hidden>
+              {c.emoji}
+            </span>
+            <span className="line-clamp-1 text-[11.5px] font-medium text-muted">{c.name.split(/[ /&]/)[0]}</span>
+          </motion.button>
+        ))}
+        {!allCats && ordered.length > 8 && (
+          <button onClick={() => setAllCats(true)} className="flex min-h-[64px] flex-col items-center justify-center rounded-2xl bg-surface-2 text-[12px] font-semibold text-plan">
+            <span className="text-[18px]">⋯</span>
+            {ordered.length - 8} more
+          </button>
+        )}
       </div>
 
-      <motion.button
-        whileTap={{ scale: 0.98 }}
-        onClick={save}
-        disabled={!ok}
-        className="mt-6 w-full rounded-2xl bg-plan py-4 text-[16px] font-semibold text-white disabled:opacity-30"
-      >
-        {value > 0 ? `Save ${inr(value)}${cat ? ` · ${cat.name}` : ''}` : 'Save'}
-      </motion.button>
+      {/* Calculator keypad */}
+      {keypad && (
+        <div className="mt-3 grid grid-cols-4 gap-1.5" aria-label="Keypad">
+          {['1', '2', '3', '⌫', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='].map((k) => (
+            <motion.button
+              key={k}
+              whileTap={{ scale: 0.94 }}
+              onClick={() => (k === '00' ? (press('0'), press('0')) : press(k))}
+              aria-label={k === '⌫' ? 'Delete' : k === '-' ? 'Minus' : k}
+              className={`min-h-12 rounded-xl text-[20px] font-semibold tabular ${/[0-9.]/.test(k) ? 'bg-surface-2' : 'bg-surface-3 text-muted'}`}
+            >
+              {k === '-' ? '−' : k}
+            </motion.button>
+          ))}
+        </div>
+      )}
+
       {editing && (
-        <button
-          onClick={() => {
-            if (!confirm) return setConfirm(true);
-            void removeReceipt(editing.receipt);
-            removeExpense(editing.id);
-            close();
-          }}
-          className={`mt-2 w-full py-3 text-[14px] font-medium ${confirm ? 'text-miss' : 'text-faint'}`}
-        >
-          {confirm ? 'Tap again to delete' : 'Delete expense'}
-        </button>
+        <>
+          <motion.button
+            whileTap={{ scale: 0.98 }}
+            onClick={() => save()}
+            disabled={!(value > 0) || !category}
+            className="mt-4 w-full rounded-2xl bg-plan py-4 text-[16px] font-semibold text-white disabled:opacity-30"
+          >
+            Save {value > 0 ? inr(value) : ''}
+          </motion.button>
+          <button
+            onClick={() => {
+              if (!confirm) return setConfirm(true);
+              void removeReceipt(editing.receipt);
+              removeExpense(editing.id);
+              close();
+            }}
+            className={`mt-1 w-full py-3 text-[14px] font-medium ${confirm ? 'text-miss' : 'text-faint'}`}
+          >
+            {confirm ? 'Tap again to delete' : 'Delete expense'}
+          </button>
+        </>
       )}
     </Sheet>
+  );
+}
+
+function Row({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <div className="text-[14px] font-medium">{title}</div>
+        <div className="text-[12px] text-faint">{sub}</div>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -269,8 +362,8 @@ function ReceiptThumb({ path, onReplace, onRemove }: { path: string; onReplace: 
     };
   }, [path]);
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2 pr-3">
-      <button onClick={() => url && setBig(true)} className="size-16 shrink-0 overflow-hidden rounded-xl bg-surface-3" aria-label="View receipt">
+    <div className="flex items-center gap-3 rounded-xl bg-surface p-2 pr-3">
+      <button onClick={() => url && setBig(true)} className="size-14 shrink-0 overflow-hidden rounded-lg bg-surface-3" aria-label="View receipt">
         {url ? <img src={url} alt="" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-[20px]">📎</span>}
       </button>
       <div className="min-w-0 flex-1">

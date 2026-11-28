@@ -133,6 +133,7 @@ export interface ExpenseRow {
   linked?: boolean;
   excluded?: boolean;
   receipt?: string | null;
+  sms_ref?: string | null;
   at: string;
   edited_at?: string | null;
 }
@@ -150,6 +151,8 @@ export const expenseToRow = (e: Expense, user_id: string): ExpenseRow => ({
   linked: !!e.linked,
   excluded: !!e.excluded,
   receipt: e.receipt ?? null,
+  // Only sent when known, so an upsert never clears the reference the server set.
+  ...(e.smsRef ? { sms_ref: e.smsRef } : {}),
   at: new Date(e.at).toISOString(),
   edited_at: e.editedAt ? new Date(e.editedAt).toISOString() : null,
 });
@@ -166,6 +169,7 @@ export const rowToExpense = (r: ExpenseRow): Expense => ({
   linked: r.linked || undefined,
   excluded: r.excluded || undefined,
   receipt: r.receipt ?? undefined,
+  smsRef: r.sms_ref ?? undefined,
   at: new Date(r.at).getTime(),
   editedAt: r.edited_at ? new Date(r.edited_at).getTime() : undefined,
 });

@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore, useUI } from '../store';
-import { formatDay } from '../lib/date';
+import { addDays, formatDay } from '../lib/date';
 import { clock } from '../lib/receipts';
-import { CAT_COLORS, byCategory, counted, inr, merchantKey, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
+import { CAT_COLORS, byCategory, counted, dueRepeats, inr, merchantKey, monthBudget, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
+import { parseBankSms } from '../lib/intent';
+import { CategoryPicker } from '../components/CategoryPicker';
+import { planImport, readSheet } from '../lib/mmImport';
 import type { Expense, MoneyCategory } from '../types';
 import { Sheet } from '../components/Sheet';
 import { haptic } from '../lib/feedback';
@@ -53,6 +56,86 @@ function Pace({ expenses, month, today }: { expenses: Expense[]; month: string; 
 
 // ---------- Daily ----------
 
+/** The month at a glance: what's left of your budget (with where "today" sits), or what you've spent so far. */
+function LeftCard({ expenses, month, today, budget }: { expenses: Expense[]; month: string; today: string; budget: number }) {
+  const setTab = useUI((s) => s.setTab);
+  const spent = sum(expenses.filter((e) => monthOf(e.day) === month));
+  const todaySpent = sum(expenses.filter((e) => e.day === today));
+  const isNow = month === monthOf(today);
+  const daysIn = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const dayFrac = isNow ? Number(today.slice(8)) / daysIn : 1;
+  if (!budget)
+    return (
+      <section className="card px-4 py-4">
+        <div className="text-[13px] font-semibold tracking-wide text-muted uppercase">Spent in {monthLabel(month)}</div>
+        <div className="mt-1 text-[34px] leading-none font-bold tracking-[-0.02em] tabular">{inr(spent)}</div>
+        <Pace expenses={expenses} month={month} today={today} />
+        <div className="mt-2 flex items-center justify-between text-[13px]">
+          {isNow ? <span className="text-faint">Today {inr(todaySpent)}</span> : <span />}
+          <button onClick={() => setTab('budget')} className="font-medium text-plan">
+            Set a monthly budget →
+          </button>
+        </div>
+      </section>
+    );
+  const left = Math.round((budget - spent) * 100) / 100;
+  const used = spent / budget;
+  const ahead = isNow && used > dayFrac + 0.05;
+  const color = left < 0 ? 'var(--miss)' : ahead ? 'var(--part)' : 'var(--habit)';
+  return (
+    <section className="card px-4 py-4">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[13px] font-semibold tracking-wide text-muted uppercase">{left < 0 ? 'Over budget' : `Left in ${monthLabel(month).split(' ')[0]}`}</span>
+        {isNow && <span className="text-[12.5px] text-faint">Today {inr(todaySpent)}</span>}
+      </div>
+      <div className="mt-1 text-[34px] leading-none font-bold tracking-[-0.02em] tabular" style={{ color: left < 0 ? 'var(--miss)' : undefined }}>
+        {inr(Math.abs(left))}
+      </div>
+      {/* Bar: what you've used; the tick is where the month is today */}
+      <div className="relative mt-3 h-2.5 rounded-full bg-surface-2">
+        <motion.div className="h-full rounded-full" style={{ background: color }} initial={{ width: 0 }} animate={{ width: `${Math.min(100, used * 100)}%` }} />
+        {isNow && (
+          <span className="absolute -top-1 h-[18px] w-0.5 rounded-full bg-text/70" style={{ left: `${dayFrac * 100}%` }} aria-hidden>
+            <span className="absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-semibold text-muted">today</span>
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-[13px] text-muted tabular">
+        Spent {inr(spent)} of {inr(budget)}
+        {isNow && (left < 0 ? '' : ahead ? ' · spending faster than the month' : ' · on track')}
+      </p>
+    </section>
+  );
+}
+
+/** Missed an SMS? Copy it in Messages, tap here — Sky reads it like the automation would. */
+function PasteSms({ today }: { today: string }) {
+  const showToast = useUI((s) => s.showToast);
+  const paste = async () => {
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      return showToast('Allow paste to read the copied SMS', { tone: 'miss' });
+    }
+    const sms = parseBankSms(text);
+    if (!sms) return showToast("That doesn't look like a payment SMS. Copy the whole message.", { tone: 'miss' });
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text.trim())));
+    const ref = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const { expenses, addExpense } = useStore.getState();
+    if (expenses.some((e) => e.smsRef === ref)) return showToast('Already in Sky ✓', { tone: 'plan' });
+    const day = sms.date && sms.date <= today && sms.date >= addDays(today, -31) ? sms.date : today;
+    addExpense({ amount: sms.amount, day, payee: sms.merchant, mode: sms.mode ?? 'UPI', source: 'sms', smsRef: ref });
+    haptic(10);
+    showToast(`${inr(sms.amount)}${sms.merchant ? ` to ${sms.merchant}` : ''} added — pick what it was`, { tone: 'plan' });
+  };
+  return (
+    <button onClick={paste} className="min-h-9 shrink-0 rounded-full px-2 text-[12.5px] font-medium text-faint">
+      📋 Paste SMS
+    </button>
+  );
+}
+
 export function MoneyDaily({ today }: { today: string }) {
   const expenses = useStore((s) => s.expenses);
   const money = useMoney();
@@ -61,6 +144,15 @@ export function MoneyDaily({ today }: { today: string }) {
   const [month, setMonth] = useState(monthOf(today));
   const [show, setShow] = useState<'all' | 'mine' | 'bank'>('all');
   const fabHidden = useHideOnScroll();
+  // Monthly favourites (rent, subscriptions) add themselves once their day comes.
+  useEffect(() => {
+    const due = dueRepeats(money, expenses, today);
+    if (!due.length) return;
+    const add = useStore.getState().addExpense;
+    for (const r of due) add({ id: r.id, amount: r.f.amount, category: r.f.category, note: r.f.note, mode: r.f.mode, day: r.day, source: 'app' });
+    useUI.getState().showToast(due.length === 1 ? `↻ Added this month's ${due[0].f.note ?? cat(due[0].f.category)?.name}` : `↻ Added ${due.length} monthly expenses`, { tone: 'plan' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, money.favorites?.length]);
   const [dismissed, setDismissed] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('sky-not-same') ?? '[]');
@@ -70,7 +162,6 @@ export function MoneyDaily({ today }: { today: string }) {
   });
   const cat = (id?: string) => money.categories.find((c) => c.id === id);
 
-  const inMonth = counted(expenses).filter((e) => monthOf(e.day) === month);
   // Everything you've logged this month (incl. "don't count"), filtered by where it came from.
   const listed = expenses.filter(
     (e) => monthOf(e.day) === month && (e.category || e.excluded) && (show === 'all' || (show === 'bank' ? e.source === 'sms' : e.source !== 'sms')),
@@ -82,7 +173,6 @@ export function MoneyDaily({ today }: { today: string }) {
     for (const e of [...listed].sort((a, b) => b.at - a.at)) m.set(e.day, [...(m.get(e.day) ?? []), e]);
     return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
   }, [listed]);
-  const todaySpent = sum(counted(expenses).filter((e) => e.day === today));
   const counts = {
     mine: expenses.filter((e) => monthOf(e.day) === month && e.source !== 'sms' && (e.category || e.excluded)).length,
     bank: expenses.filter((e) => monthOf(e.day) === month && e.source === 'sms' && (e.category || e.excluded)).length,
@@ -110,6 +200,13 @@ export function MoneyDaily({ today }: { today: string }) {
     return [...money.categories].sort((a, b) => (n.get(b.id) ?? 0) - (n.get(a.id) ?? 0));
   }, [expenses, money.categories]);
 
+  const [picking, setPicking] = useState<Expense | null>(null);
+  // Three quick picks per payment: what this payee was last time, then your most used.
+  const suggest = (e: Expense) => {
+    const hint = money.merchants[merchantKey(e.payee ?? e.note)];
+    const first = hint ? top.filter((c) => c.id === hint) : [];
+    return [...first, ...top.filter((c) => c.id !== hint)].slice(0, 3);
+  };
   const sortInto = (e: Expense, c: MoneyCategory) => {
     haptic(10);
     updateExpense(e.id, { category: c.id });
@@ -120,12 +217,32 @@ export function MoneyDaily({ today }: { today: string }) {
   return (
     <div className="flex flex-col gap-3">
       <MonthSwitch month={month} setMonth={setMonth} today={today} />
-      <section className="card px-4 py-4">
-        <div className="text-[13px] font-semibold tracking-wide text-muted uppercase">Spent in {monthLabel(month)}</div>
-        <div className="mt-1 text-[34px] leading-none font-bold tracking-[-0.02em] tabular">{inr(sum(inMonth))}</div>
-        <Pace expenses={counted(expenses)} month={month} today={today} />
-        {month === monthOf(today) && <p className="mt-1 text-[13px] text-faint">Today: {inr(todaySpent)}</p>}
-      </section>
+<LeftCard expenses={counted(expenses)} month={month} today={today} budget={monthBudget(money)} />
+
+      {/* Favourites: one tap adds today's entry */}
+      {month === monthOf(today) && (money.favorites?.length ?? 0) > 0 && (
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 no-scrollbar" aria-label="Favourites">
+          {money.favorites!.map((f) => {
+            const c = cat(f.category);
+            return (
+              <motion.button
+                key={f.id}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => {
+                  haptic(10);
+                  const id = useStore.getState().addExpense({ amount: f.amount, category: f.category, note: f.note, mode: f.mode, day: today, source: 'app' });
+                  useUI.getState().showToast(`${inr(f.amount)} · ${c?.emoji} ${f.note ?? c?.name}`, { tone: 'plan', undo: () => removeExpense(id) });
+                }}
+                className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-medium"
+              >
+                <span aria-hidden>{c?.emoji ?? '⭐'}</span>
+                {f.note ?? c?.name} <span className="text-muted tabular">{inr(f.amount)}</span>
+                {f.monthlyDay && <span className="text-[11px] text-faint">↻</span>}
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
 
       {toSort.length > 0 && (
         <section className="card border-gold/40 px-4 py-3">
@@ -143,12 +260,15 @@ export function MoneyDaily({ today }: { today: string }) {
                     Don't count
                   </button>
                 </div>
-                <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                  {top.slice(0, 10).map((c) => (
-                    <button key={c.id} onClick={() => sortInto(e, c)} className="min-h-9 shrink-0 rounded-full bg-surface-2 px-3 text-[13px] font-medium">
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {suggest(e).map((c: MoneyCategory) => (
+                    <button key={c.id} onClick={() => sortInto(e, c)} className="min-h-9 rounded-full bg-surface-2 px-3 text-[13px] font-medium">
                       {c.emoji} {c.name}
                     </button>
                   ))}
+                  <button onClick={() => setPicking(e)} className="min-h-9 rounded-full border border-line px-3 text-[13px] font-semibold text-plan">
+                    All categories ▾
+                  </button>
                 </div>
               </li>
             ))}
@@ -156,6 +276,16 @@ export function MoneyDaily({ today }: { today: string }) {
           <p className="mt-1 text-[12px] text-faint">What was it? Sky remembers the shop next time.</p>
         </section>
       )}
+      <CategoryPicker
+        open={!!picking}
+        title={picking ? `${inr(picking.amount)}${picking.payee ? ` · ${picking.payee}` : ''}` : ''}
+        categories={top}
+        onClose={() => setPicking(null)}
+        onPick={(c) => {
+          if (picking) sortInto(picking, c);
+          setPicking(null);
+        }}
+      />
 
       {pairs.slice(0, 1).map(({ mine, bank }) => (
         <section key={`${mine.id}|${bank.id}`} className="card border-plan/40 px-4 py-3">
@@ -184,12 +314,13 @@ export function MoneyDaily({ today }: { today: string }) {
         </section>
       ))}
 
+      <div className="flex items-center justify-between gap-2">
       <div className="flex gap-1 rounded-full bg-surface-2 p-0.5 self-start" role="radiogroup" aria-label="Show">
         {(
           [
             ['all', 'All'],
-            ['mine', `✍️ Mine · ${counts.mine}`],
-            ['bank', `📩 Bank SMS · ${counts.bank}`],
+            ['mine', `✍️ ${counts.mine}`],
+            ['bank', `📩 ${counts.bank}`],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -197,11 +328,14 @@ export function MoneyDaily({ today }: { today: string }) {
             role="radio"
             aria-checked={show === k}
             onClick={() => setShow(k)}
-            className={`min-h-8 rounded-full px-3 text-[12.5px] font-semibold ${show === k ? 'bg-surface text-text shadow-sm' : 'text-muted'}`}
+            aria-label={k === 'all' ? 'All' : k === 'mine' ? `Logged by you: ${counts.mine}` : `From bank SMS: ${counts.bank}`}
+            className={`min-h-8 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap ${show === k ? 'bg-surface text-text shadow-sm' : 'text-muted'}`}
           >
             {label}
           </button>
         ))}
+      </div>
+        <PasteSms today={today} />
       </div>
 
       {days.length === 0 ? (
@@ -218,24 +352,25 @@ export function MoneyDaily({ today }: { today: string }) {
               </span>
               <span className="text-[14px] font-semibold text-muted tabular">{inr(sum(list.filter((e) => !e.excluded)))}</span>
             </div>
-            <ul className="mt-1.5 flex flex-col">
+            <ul className="mt-1 flex flex-col">
               {list.map((e) => {
                 const c = cat(e.category);
                 return (
                   <li key={e.id} className="list-none">
-                    <button onClick={() => openExpense(e.id)} className={`flex min-h-12 w-full items-center gap-3 text-left ${e.excluded ? 'opacity-45' : ''}`}>
-                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-[18px]" aria-hidden>
+                    <button onClick={() => openExpense(e.id)} className={`flex min-h-11 w-full items-center gap-2.5 text-left ${e.excluded ? 'opacity-45' : ''}`}>
+                      <span className="w-6 shrink-0 text-center text-[18px]" aria-hidden>
                         {c?.emoji ?? '❓'}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14.5px] font-medium">{c?.name ?? (e.category ? 'Other' : 'Not sorted')}</span>
-                        <span className="block truncate text-[12.5px] text-faint">
-                          {[e.excluded ? 'Not counted' : null, e.note ?? e.payee, clock(e.at), e.source === 'sms' ? '📩' : e.source === 'voice' ? '🎙' : null, e.receipt ? '📎' : null]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
+                      <span className="min-w-0 flex-1 truncate text-[14.5px]">
+                        <span className="font-medium">{c?.name ?? (e.category ? 'Other' : 'Not sorted')}</span>
+                        {(e.note ?? e.payee) && <span className="text-faint"> · {e.note ?? e.payee}</span>}
                       </span>
-                      <span className={`shrink-0 text-[15px] font-semibold tabular ${e.excluded ? 'line-through' : ''}`}>{inr(e.amount)}</span>
+                      <span className="shrink-0 text-[11.5px] text-faint tabular">
+                        {e.source === 'sms' ? '📩 ' : e.source === 'voice' ? '🎙 ' : ''}
+                        {e.receipt ? '📎 ' : ''}
+                        {clock(e.at)}
+                      </span>
+                      <span className={`w-[76px] shrink-0 text-right text-[15px] font-semibold tabular ${e.excluded ? 'line-through' : ''}`}>{inr(e.amount)}</span>
                     </button>
                   </li>
                 );
@@ -250,7 +385,7 @@ export function MoneyDaily({ today }: { today: string }) {
         onClick={() => openExpense('new')}
         animate={{ y: fabHidden ? 120 : 0, opacity: fabHidden ? 0 : 1 }}
         transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-        className="fixed right-5 bottom-[calc(max(env(safe-area-inset-bottom),10px)+84px)] z-30 grid size-14 place-items-center rounded-full bg-plan text-white shadow-lg shadow-plan/30"
+        className="fixed right-4 bottom-[calc(max(env(safe-area-inset-bottom),10px)+80px)] z-30 grid size-13 place-items-center rounded-full bg-plan text-white shadow-lg shadow-plan/30"
         aria-label="Add expense"
       >
         <PlusIcon size={26} strokeWidth={2.4} />
@@ -368,6 +503,7 @@ export function MoneyStats({ today }: { today: string }) {
           </ul>
         </section>
       )}
+      <SpendCalendar expenses={expenses} month={month} today={today} />
     </div>
   );
 }
@@ -413,8 +549,9 @@ export function MoneyBudget({ today }: { today: string }) {
   const [allCats, setAllCats] = useState(false);
   const spent = new Map(byCategory(expenses, month).map((r) => [r.id, r.amount]));
   const budgeted = money.categories.filter((c) => c.budget);
-  const limit = budgeted.reduce((n, c) => n + (c.budget ?? 0), 0);
-  const used = budgeted.reduce((n, c) => n + (spent.get(c.id) ?? 0), 0);
+  // One overall monthly budget if you set it; otherwise your category budgets added up.
+  const limit = monthBudget(money);
+  const used = money.budget ? sum(expenses.filter((e) => monthOf(e.day) === month)) : budgeted.reduce((n, c) => n + (spent.get(c.id) ?? 0), 0);
   const isNow = month === monthOf(today);
   const daysIn = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const dayNo = isNow ? Number(today.slice(8)) : daysIn;
@@ -452,11 +589,12 @@ export function MoneyBudget({ today }: { today: string }) {
             )}
           </>
         ) : (
-          <div className="py-2 text-center">
-            <div className="text-[16px] font-semibold">Set a budget per category</div>
-            <p className="mt-1 text-[13.5px] text-muted">Tap a category below and give it a monthly limit. Sky shows how much you've used.</p>
+          <div className="py-1 text-center">
+            <div className="text-[16px] font-semibold">How much for the whole month?</div>
+            <p className="mt-1 text-[13.5px] text-muted">One number is enough. Daily then shows what's left. You can also give single categories a limit below.</p>
           </div>
         )}
+        <MonthlyBudget value={money.budget} sumOfCategories={budgeted.reduce((n, c) => n + (c.budget ?? 0), 0)} onChange={(budget) => setMoney({ budget })} />
       </section>
 
       <section className="card px-2 py-2">
@@ -512,7 +650,11 @@ export function MoneyBudget({ today }: { today: string }) {
         )}
       </section>
 
+      <FavoritesCard />
+
       <ModesCard modes={money.modes} onChange={(modes) => setMoney({ modes })} />
+
+      <ImportCard today={today} />
 
       <CategorySheet
         target={editing}
@@ -528,6 +670,89 @@ export function MoneyBudget({ today }: { today: string }) {
         }}
       />
     </div>
+  );
+}
+
+/** The one number: your budget for the whole month. */
+function MonthlyBudget({ value, sumOfCategories, onChange }: { value?: number; sumOfCategories: number; onChange: (v: number | undefined) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState('');
+  if (!edit)
+    return (
+      <button
+        onClick={() => {
+          setText(value ? String(value) : '');
+          setEdit(true);
+        }}
+        className="mt-3 flex min-h-11 w-full items-center justify-between rounded-2xl bg-surface-2 px-4 text-[14px]"
+      >
+        <span className="text-muted">Monthly budget</span>
+        <span className="font-semibold text-plan tabular">{value ? inr(value) : sumOfCategories ? `${inr(sumOfCategories)} (categories)` : 'Set'}</span>
+      </button>
+    );
+  const save = () => {
+    const n = Math.round(Number(text.replace(/[^\d.]/g, '')));
+    onChange(n > 0 ? n : undefined);
+    setEdit(false);
+  };
+  return (
+    <div className="mt-3 flex gap-2">
+      <input
+        autoFocus
+        inputMode="numeric"
+        value={text}
+        onChange={(e) => setText(e.target.value.replace(/[^\d,]/g, ''))}
+        onKeyDown={(e) => e.key === 'Enter' && save()}
+        placeholder="e.g. 40,000"
+        aria-label="Monthly budget in rupees"
+        className="min-w-0 flex-1 rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[16px] tabular outline-none focus:border-line-strong"
+      />
+      <button onClick={save} className="rounded-2xl bg-plan px-4 text-[14px] font-semibold text-white">
+        Save
+      </button>
+    </div>
+  );
+}
+
+/** Favourites you can tap from Daily; the monthly ones add themselves. */
+function FavoritesCard() {
+  const money = useMoney();
+  const setMoney = useStore((s) => s.setMoney);
+  const favs = money.favorites ?? [];
+  if (!favs.length)
+    return (
+      <p className="px-1 text-[12.5px] text-faint">
+        Tip: when adding an expense you repeat often (rent, maid, auto), tap More → ⭐ Favourite. It becomes a one-tap button on Daily.
+      </p>
+    );
+  const cat = (id: string) => money.categories.find((c) => c.id === id);
+  return (
+    <section className="card px-4 py-3">
+      <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">Favourites</h2>
+      <ul className="mt-1 flex flex-col divide-y divide-line">
+        {favs.map((f) => (
+          <li key={f.id} className="flex list-none items-center gap-2.5 py-2">
+            <span className="text-[18px]" aria-hidden>
+              {cat(f.category)?.emoji}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-medium">
+                {f.note ?? cat(f.category)?.name} · {inr(f.amount)}
+              </span>
+              <button
+                onClick={() => setMoney({ favorites: favs.map((x) => (x.id === f.id ? { ...x, monthlyDay: x.monthlyDay ? undefined : 1 } : x)) })}
+                className="text-[12.5px] text-faint"
+              >
+                {f.monthlyDay ? `↻ Every month on the ${f.monthlyDay}${f.monthlyDay === 1 ? 'st' : 'th'} · stop` : 'Make it monthly'}
+              </button>
+            </span>
+            <button onClick={() => setMoney({ favorites: favs.filter((x) => x.id !== f.id) })} className="grid size-9 place-items-center text-faint" aria-label="Remove favourite">
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -649,4 +874,132 @@ function useHideOnScroll() {
     return () => window.removeEventListener('scroll', on);
   }, []);
   return hidden;
+}
+
+/** Bring in your Money Manager history (its Excel / CSV export). Only expenses, only before you started using Sky. */
+function ImportCard({ today }: { today: string }) {
+  const expenses = useStore((s) => s.expenses);
+  const money = useMoney();
+  const showToast = useUI((s) => s.showToast);
+  const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
+  const [onlyBefore, setOnlyBefore] = useState(true);
+  const [busy, setBusy] = useState(false);
+  // The first day you logged anything in Sky (imports stop there, so nothing is counted twice).
+  const firstSky = useMemo(() => expenses.filter((e) => e.source !== 'import').map((e) => e.day).sort()[0] ?? today, [expenses, today]);
+  const plan = useMemo(
+    () => (rows ? planImport(rows, money.categories, onlyBefore ? firstSky : null) : null),
+    [rows, money.categories, onlyBefore, firstSky],
+  );
+  return (
+    <section className="card px-4 py-4">
+      <h2 className="text-[15px] font-semibold">Bring in your Money Manager history</h2>
+      {!plan ? (
+        <>
+          <p className="mt-0.5 text-[13px] text-muted">In Money Manager: More → Backup → Export to Excel. Then pick that file here.</p>
+          <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-2xl bg-surface-2 text-[14px] font-semibold text-plan">
+            {busy ? 'Reading…' : 'Choose file'}
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              hidden
+              onChange={async (ev) => {
+                const f = ev.target.files?.[0];
+                ev.target.value = '';
+                if (!f) return;
+                setBusy(true);
+                try {
+                  const r = await readSheet(f);
+                  if (!r.length) throw new Error('empty');
+                  setRows(r);
+                } catch {
+                  showToast("Couldn't read that file. Use the Excel export from Money Manager.", { tone: 'miss' });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </label>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-[14px]">
+            <b className="tabular">{plan.expenses.length.toLocaleString('en-IN')}</b> expenses · <b className="tabular">{inr(plan.total)}</b>
+            {plan.from && (
+              <span className="text-muted">
+                {' '}
+                · {formatDay(plan.from, { month: 'short', year: 'numeric' })} – {formatDay(plan.to!, { month: 'short', year: 'numeric' })}
+              </span>
+            )}
+          </p>
+          {plan.newCategories.length > 0 && (
+            <p className="mt-1 text-[12.5px] text-muted">New categories: {plan.newCategories.map((c) => `${c.emoji} ${c.name}`).join(', ')}</p>
+          )}
+          <p className="text-[12.5px] text-faint">{plan.skipped} rows skipped (income, transfers{onlyBefore ? ', or from your Sky days' : ''}).</p>
+          <label className="mt-2 flex items-center justify-between gap-3 text-[13.5px]">
+            <span>Only before {formatDay(firstSky, { day: 'numeric', month: 'short' })}, when you started Sky (no double counting)</span>
+            <input type="checkbox" checked={onlyBefore} onChange={(e) => setOnlyBefore(e.target.checked)} className="size-5 accent-[var(--plan)]" />
+          </label>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button onClick={() => setRows(null)} className="min-h-11 rounded-2xl bg-surface-2 text-[14px] font-semibold">
+              Cancel
+            </button>
+            <button
+              disabled={!plan.expenses.length}
+              onClick={() => {
+                const st = useStore.getState();
+                if (plan.newCategories.length) st.setMoney({ categories: [...money.categories, ...plan.newCategories] });
+                const n = st.addExpenses(plan.expenses);
+                setRows(null);
+                showToast(n ? `Imported ${n.toLocaleString('en-IN')} expenses ✓` : 'Already imported ✓', { tone: 'plan' });
+              }}
+              className="min-h-11 rounded-2xl bg-plan text-[14px] font-semibold text-white disabled:opacity-30"
+            >
+              Import
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The month as a calendar: how much went out each day (darker = more). */
+function SpendCalendar({ expenses, month, today }: { expenses: Expense[]; month: string; today: string }) {
+  const byDay = new Map<string, number>();
+  for (const e of expenses) if (monthOf(e.day) === month) byDay.set(e.day, (byDay.get(e.day) ?? 0) + e.amount);
+  const max = Math.max(1, ...byDay.values());
+  const first = new Date(`${month}-01T12:00:00`);
+  const lead = (first.getDay() + 6) % 7; // weeks start Monday
+  const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(Math.round(n)));
+  return (
+    <section className="card px-3 py-4">
+      <h2 className="px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">By day</h2>
+      <div className="mt-2 grid grid-cols-7 gap-1 text-center">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+          <span key={i} className="text-[11px] text-faint">
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`l${i}`} />
+        ))}
+        {Array.from({ length: daysIn }, (_, i) => {
+          const day = `${month}-${String(i + 1).padStart(2, '0')}`;
+          const n = byDay.get(day) ?? 0;
+          const future = day > today;
+          return (
+            <div
+              key={day}
+              className={`flex aspect-square flex-col items-center justify-center rounded-lg ${day === today ? 'ring-1 ring-plan' : ''}`}
+              style={{ background: n ? `color-mix(in srgb, var(--plan) ${Math.round(12 + (n / max) * 60)}%, transparent)` : 'var(--surface-2)', opacity: future ? 0.35 : 1 }}
+            >
+              <span className="text-[11px] leading-none text-muted">{i + 1}</span>
+              {n > 0 && <span className="mt-0.5 text-[10.5px] leading-none font-semibold tabular">{short(n)}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
 }

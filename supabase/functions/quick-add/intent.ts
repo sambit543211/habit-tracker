@@ -200,6 +200,11 @@ export function guessCategory(text: string, categories: SpendCategory[], merchan
   const t = text.toLowerCase();
   for (const [shop, id] of Object.entries(merchants)) if (shop && has(t, shop) && categories.some((c) => c.id === id)) return id;
   for (const c of categories) if (has(t, c.name.toLowerCase()) || has(t, c.name.toLowerCase().split(/[ /&]/)[0])) return c.id;
+  // Any word of a category name, loosely: "experience" → "Trips & Experiences", "util" → "Bills/Utilities", "subscription" → "Subscriptions".
+  const words = t.split(/[^a-z]+/).filter((w) => w.length >= 4);
+  for (const c of categories)
+    for (const cw of c.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4))
+      if (words.some((w) => stem(w) === stem(cw) || (w.length >= 5 && cw.startsWith(w)) || (w.length >= 6 && stem(w).slice(0, 6) === stem(cw).slice(0, 6)))) return c.id;
   for (const [id, words] of Object.entries(SPEND_WORDS)) if (categories.some((c) => c.id === id) && words.some((w) => has(t, w))) return id;
   return undefined;
 }
@@ -293,9 +298,26 @@ export function smsDate(t: string): string | undefined {
 
 /** Your answer to "what was it?": a category ("groceries", "chai" → Eating Out), "same" (= the hint), or "not an expense". */
 export function sortAnswer(answer: string, categories: SpendCategory[], merchants: Record<string, string> = {}): { kind: 'category'; id: string } | { kind: 'same' } | { kind: 'drop' } | null {
-  const a = answer.trim().toLowerCase();
+  // Menu picks arrive with an emoji in front ("🎬 Entertainment", "✅ Yes, same payment").
+  const a = answer.trim().toLowerCase().replace(/^[^a-z0-9]+/, '');
   if (/^(yes|yeah|yep|same|correct|right|ok|okay|haan|ha)\b/.test(a)) return { kind: 'same' };
   if (/\b(not an expense|ignore|skip|delete|remove|transfer|my own|own account|don'?t count)\b/.test(a)) return { kind: 'drop' };
   const id = guessCategory(a, categories, merchants);
   return id ? { kind: 'category', id } : null;
+}
+
+const BAL_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "Available Bal in HDFC Bank A/c XX3072 as on yesterday:27-NOV-26 is INR 41,252.01" → { account: '3072', day: '2026-11-27', balance: 41252.01 } */
+export function parseBalanceSms(text: string) {
+  if (!/\b(avl|available)\s*bal/i.test(text)) return null;
+  const acct = text.match(/a\/c\s*(?:no\.?\s*)?[x*]*(\d{3,6})/i)?.[1] ?? 'bank';
+  const d = text.match(/(\d{1,2})[-/ ]([a-z]{3}|\d{1,2})[-/ ](\d{2,4})/i);
+  const amt = text.match(/(?:inr|rs\.?|₹)\s*([\d,]+(?:\.\d+)?)/i);
+  if (!d || !amt) return null;
+  const mon = /\d/.test(d[2]) ? Number(d[2]) : BAL_MONTHS.indexOf(d[2].toLowerCase()) + 1;
+  if (mon < 1 || mon > 12) return null;
+  const year = d[3].length === 2 ? 2000 + Number(d[3]) : Number(d[3]);
+  const day = `${year}-${String(mon).padStart(2, '0')}-${String(Number(d[1])).padStart(2, '0')}`;
+  const balance = Number(amt[1].replace(/,/g, ''));
+  return Number.isFinite(balance) ? { account: acct, day, balance } : null;
 }
