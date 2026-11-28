@@ -103,9 +103,7 @@ export const counted = (xs: Expense[]) => xs.filter((e) => e.category && !e.excl
 
 /** Where an entry came from, for the little badge. */
 export const sourceLabel = (e: Expense) =>
-  e.source === 'import'
-    ? '📥 From Money Manager'
-    : e.source === 'sms' ? (e.linked ? '📩 Bank SMS · matched ✓' : '📩 Bank SMS') : e.source === 'voice' ? (e.linked ? '🎙 Voice · bank ✓' : '🎙 Voice') : e.linked ? '✍️ You · bank ✓' : '✍️ You';
+  e.source === 'sms' ? (e.linked ? '📩 Bank SMS · matched ✓' : '📩 Bank SMS') : e.source === 'voice' ? (e.linked ? '🎙 Voice · bank ✓' : '🎙 Voice') : e.linked ? '✍️ You · bank ✓' : '✍️ You';
 
 const H12 = 12 * 3600 * 1000;
 /** Possibly the same payment logged twice (yours + the bank's): same amount, close in time. Different amounts are never paired. */

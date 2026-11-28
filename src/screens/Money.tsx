@@ -6,7 +6,6 @@ import { clock } from '../lib/receipts';
 import { CAT_COLORS, byCategory, counted, dueRepeats, inr, merchantKey, monthBudget, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
 import { parseBankSms } from '../lib/intent';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { planImport, readSheet } from '../lib/mmImport';
 import type { Expense, MoneyCategory } from '../types';
 import { Sheet } from '../components/Sheet';
 import { haptic } from '../lib/feedback';
@@ -654,8 +653,6 @@ export function MoneyBudget({ today }: { today: string }) {
 
       <ModesCard modes={money.modes} onChange={(modes) => setMoney({ modes })} />
 
-      <ImportCard today={today} />
-
       <CategorySheet
         target={editing}
         onClose={() => setEditing(null)}
@@ -876,92 +873,6 @@ function useHideOnScroll() {
   return hidden;
 }
 
-/** Bring in your Money Manager history (its Excel / CSV export). Only expenses, only before you started using Sky. */
-function ImportCard({ today }: { today: string }) {
-  const expenses = useStore((s) => s.expenses);
-  const money = useMoney();
-  const showToast = useUI((s) => s.showToast);
-  const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
-  const [onlyBefore, setOnlyBefore] = useState(true);
-  const [busy, setBusy] = useState(false);
-  // The first day you logged anything in Sky (imports stop there, so nothing is counted twice).
-  const firstSky = useMemo(() => expenses.filter((e) => e.source !== 'import').map((e) => e.day).sort()[0] ?? today, [expenses, today]);
-  const plan = useMemo(
-    () => (rows ? planImport(rows, money.categories, onlyBefore ? firstSky : null) : null),
-    [rows, money.categories, onlyBefore, firstSky],
-  );
-  return (
-    <section className="card px-4 py-4">
-      <h2 className="text-[15px] font-semibold">Bring in your Money Manager history</h2>
-      {!plan ? (
-        <>
-          <p className="mt-0.5 text-[13px] text-muted">In Money Manager: More → Backup → Export to Excel. Then pick that file here.</p>
-          <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-2xl bg-surface-2 text-[14px] font-semibold text-plan">
-            {busy ? 'Reading…' : 'Choose file'}
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-              hidden
-              onChange={async (ev) => {
-                const f = ev.target.files?.[0];
-                ev.target.value = '';
-                if (!f) return;
-                setBusy(true);
-                try {
-                  const r = await readSheet(f);
-                  if (!r.length) throw new Error('empty');
-                  setRows(r);
-                } catch {
-                  showToast("Couldn't read that file. Use the Excel export from Money Manager.", { tone: 'miss' });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-          </label>
-        </>
-      ) : (
-        <>
-          <p className="mt-1 text-[14px]">
-            <b className="tabular">{plan.expenses.length.toLocaleString('en-IN')}</b> expenses · <b className="tabular">{inr(plan.total)}</b>
-            {plan.from && (
-              <span className="text-muted">
-                {' '}
-                · {formatDay(plan.from, { month: 'short', year: 'numeric' })} – {formatDay(plan.to!, { month: 'short', year: 'numeric' })}
-              </span>
-            )}
-          </p>
-          {plan.newCategories.length > 0 && (
-            <p className="mt-1 text-[12.5px] text-muted">New categories: {plan.newCategories.map((c) => `${c.emoji} ${c.name}`).join(', ')}</p>
-          )}
-          <p className="text-[12.5px] text-faint">{plan.skipped} rows skipped (income, transfers{onlyBefore ? ', or from your Sky days' : ''}).</p>
-          <label className="mt-2 flex items-center justify-between gap-3 text-[13.5px]">
-            <span>Only before {formatDay(firstSky, { day: 'numeric', month: 'short' })}, when you started Sky (no double counting)</span>
-            <input type="checkbox" checked={onlyBefore} onChange={(e) => setOnlyBefore(e.target.checked)} className="size-5 accent-[var(--plan)]" />
-          </label>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button onClick={() => setRows(null)} className="min-h-11 rounded-2xl bg-surface-2 text-[14px] font-semibold">
-              Cancel
-            </button>
-            <button
-              disabled={!plan.expenses.length}
-              onClick={() => {
-                const st = useStore.getState();
-                if (plan.newCategories.length) st.setMoney({ categories: [...money.categories, ...plan.newCategories] });
-                const n = st.addExpenses(plan.expenses);
-                setRows(null);
-                showToast(n ? `Imported ${n.toLocaleString('en-IN')} expenses ✓` : 'Already imported ✓', { tone: 'plan' });
-              }}
-              className="min-h-11 rounded-2xl bg-plan text-[14px] font-semibold text-white disabled:opacity-30"
-            >
-              Import
-            </button>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
 
 /** The month as a calendar: how much went out each day (darker = more). */
 function SpendCalendar({ expenses, month, today }: { expenses: Expense[]; month: string; today: string }) {

@@ -210,7 +210,7 @@ export interface Expense {
   /** Cash, UPI, Card… */
   mode?: string;
   note?: string;
-  source?: 'app' | 'voice' | 'sms' | 'import';
+  source?: 'app' | 'voice' | 'sms';
   /** Who the bank says you paid (bank SMS) */
   payee?: string;
   /** Your entry and the bank SMS were matched as one payment */
