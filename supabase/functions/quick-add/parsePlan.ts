@@ -109,3 +109,94 @@ export function parsePlan(input: string, wakeHour = 8): ParsedPlan {
     when,
   };
 }
+
+export interface PlanItem {
+  title: string;
+  start?: string;
+  duration?: number;
+  when?: 'today' | 'tomorrow';
+}
+
+const TIME_RE = String.raw`(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?`;
+const MER = (s?: string) => (s ? (/^p/i.test(s) ? 'pm' : 'am') : undefined);
+/** Words people say that aren't part of the task: "is what do you call it, is outing" → "outing". */
+const FILLER = /\b(?:what do you call it|what's it called|what is it called|you know|i mean|um+|uh+|hmm+|basically|actually|like|okay|ok|so|please)\b/gi;
+const LEAD = /^(?:(?:hey|hi)\s+siri|sky|siri|add|make|create|put|set|schedule|block|book|plan|plans|a plan|plans for|my|i have|i've got|today|tonight|tomorrow|and|then|also|after that|from|between|is|it's|its|it is|it'll be|for|a|an|the|to|with|at|,|\.|-|:)\b[\s,.:-]*/i;
+const TAIL = /[\s,.:-]*\b(?:and|then|also|after that|from|between|is|at|to|for|with|a|an|the|today|tonight|tomorrow)$/i;
+
+function cleanTitle(s: string) {
+  let t = s.replace(FILLER, ' ').replace(/[?!;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 8; i++) {
+    const before = t;
+    t = t.replace(LEAD, '').replace(TAIL, '').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '').trim();
+    if (t === before) break;
+  }
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+}
+
+/**
+ * Several timed plans in one sentence, as people say them to Siri:
+ *   "7:30 pm to 8:30 pm gym and 8:30 to 9:30 shower, from 9:30 to 11:30 um outing"
+ *   "gym 7:30-8:30pm, shower 8:30-9:30, outing 9:30 to 11:30"
+ * am/pm carries over from the times around it. Returns [] unless at least two times are found.
+ */
+export function splitPlans(input: string, wakeHour = 8): PlanItem[] {
+  const text = ` ${input.replace(/\s+/g, ' ')} `;
+  type Hit = { at: number; end: number; s: [number, number, string | undefined]; e?: [number, number, string | undefined] };
+  const hits: Hit[] = [];
+  const range = new RegExp(String.raw`(?:\bfrom\s+|\bbetween\s+)?\b${TIME_RE}\s*(?:-|–|\bto\b|\btill\b|\buntil\b|\bthrough\b)\s*${TIME_RE}`, 'gi');
+  for (const m of text.matchAll(range)) {
+    if (+m[1] > 23 || +m[4] > 23) continue;
+    hits.push({ at: m.index!, end: m.index! + m[0].length, s: [+m[1], +(m[2] ?? 0), MER(m[3])], e: [+m[4], +(m[5] ?? 0), MER(m[6])] });
+  }
+  const single = new RegExp(String.raw`(?:\bat\s+|@\s*)\b${TIME_RE}|\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)`, 'gi');
+  for (const m of text.matchAll(single)) {
+    const at = m.index!;
+    if (hits.some((h) => at < h.end && at + m[0].length > h.at)) continue;
+    const h = +(m[1] ?? m[4]);
+    if (h > 23) continue;
+    hits.push({ at, end: at + m[0].length, s: [h, +((m[2] ?? m[5]) || 0), MER(m[3] ?? m[6])] });
+  }
+  if (hits.length < 2) return [];
+  hits.sort((a, b) => a.at - b.at);
+
+  // Titles come after each time ("7:30 to 8:30 gym") or before it ("gym 7:30 to 8:30").
+  const gaps = hits.map((h, i) => text.slice(i ? hits[i - 1].end : 0, h.at));
+  const tail = text.slice(hits[hits.length - 1].end);
+  const before = gaps.map(cleanTitle);
+  const after = [...gaps.slice(1), tail].map(cleanTitle);
+  const titlesFirst = !!before[0] && !after[after.length - 1];
+
+  // am/pm: from the time itself, its range partner, or the last one said; otherwise the next sensible time after waking.
+  let last: string | undefined;
+  const toMin = (h: number, m: number, mer: string | undefined) => {
+    let hh = h;
+    if (mer) {
+      if (hh === 12) hh = mer === 'pm' ? 12 : 0;
+      else if (mer === 'pm' && hh < 12) hh += 12;
+    } else if (hh <= 12 && hh < wakeHour && hh !== 0) hh += 12;
+    return hh * 60 + m;
+  };
+  const when: PlanItem['when'] = /\b(tomorrow|tmrw|tmr|kal)\b/i.test(text) ? 'tomorrow' : undefined;
+  const out: PlanItem[] = [];
+  hits.forEach((h, i) => {
+    const [sh, sm, smer0] = h.s;
+    const emer = h.e?.[2];
+    let smer = smer0 ?? (h.e && emer ? (sh <= h.e[0] || (sh === 12 && emer === 'pm') ? emer : emer === 'pm' ? 'am' : 'pm') : undefined) ?? (sh <= 12 ? last : undefined);
+    if (smer === undefined && sh > 12) smer = undefined;
+    const start = toMin(sh, sm, sh > 12 ? undefined : smer);
+    let duration: number | undefined;
+    if (h.e) {
+      const [eh, em] = h.e;
+      // Same half of the day unless the clock wrapped ("10 to 12" → noon, "11 to 1" → 1 pm).
+      const emer2 = emer ?? (eh > 12 || !smer ? undefined : eh % 12 >= sh % 12 ? smer : smer === 'am' ? 'pm' : 'am');
+      const end = toMin(eh, em, eh > 12 ? undefined : emer2);
+      const d = (end - start + 1440) % 1440;
+      if (d >= 5 && d <= 12 * 60) duration = d;
+      last = emer2 ?? smer ?? last;
+    } else last = smer ?? last;
+    const title = (titlesFirst ? before[i] : after[i]) || (titlesFirst ? after[i] : before[i]) || 'Plan';
+    out.push({ title, start: `${String(Math.floor(start / 60) % 24).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`, duration: duration ?? 30, when });
+  });
+  return out;
+}

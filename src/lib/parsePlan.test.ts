@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlan } from './parsePlan';
+import { parsePlan, splitPlans } from './parsePlan';
 
 describe('parsePlan', () => {
   it.each([
@@ -37,5 +37,33 @@ describe('day words', () => {
     expect(parsePlan('Call mom tonight 9pm')).toMatchObject({ title: 'Call mom', when: 'today', start: '21:00' });
     expect(parsePlan('kal gym 7am')).toMatchObject({ title: 'gym', when: 'tomorrow', start: '07:00' });
     expect(parsePlan('Buy groceries')).toEqual({ title: 'Buy groceries', start: undefined, duration: undefined, when: undefined });
+  });
+});
+
+describe('several plans in one sentence', () => {
+  const short = (xs: ReturnType<typeof splitPlans>) => xs.map((x) => `${x.title} ${x.start} ${x.duration}`);
+  it('reads what was said to Siri, filler and all', () => {
+    expect(short(splitPlans('add 7:30 p.m. to 8:30 p.m. Gym and 8:30 p.m. to 9:30 p.m. Shower from 9:30 p.m. to 11:30 p.m. Is what do you call it? Is outing.'))).toEqual([
+      'Gym 19:30 60',
+      'Shower 20:30 60',
+      'Outing 21:30 120',
+    ]);
+  });
+  it('carries pm across times said without it', () => {
+    expect(short(splitPlans('7:30 to 8:30 pm gym, 8:30 to 9:30 shower and then 9:30 to 11:30 outing'))).toEqual(['Gym 19:30 60', 'Shower 20:30 60', 'Outing 21:30 120']);
+  });
+  it('titles before the times', () => {
+    expect(short(splitPlans('gym 7:30-8:30pm, shower 8:30-9:30, outing 9:30 to 11:30'))).toEqual(['Gym 19:30 60', 'Shower 20:30 60', 'Outing 21:30 120']);
+  });
+  it('single times and tomorrow', () => {
+    const p = splitPlans('tomorrow call mom at 10 am and dentist at 4 pm');
+    expect(short(p)).toEqual(['Call mom 10:00 30', 'Dentist 16:00 30']);
+    expect(p[0].when).toBe('tomorrow');
+  });
+  it('morning ranges stay am', () => {
+    expect(short(splitPlans('9 to 10 am standup and 10 to 12 deep work'))).toEqual(['Standup 09:00 60', 'Deep work 10:00 120']);
+  });
+  it('one plan → leave it to the normal parser', () => {
+    expect(splitPlans('gym at 7')).toEqual([]);
   });
 });

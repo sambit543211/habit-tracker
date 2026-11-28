@@ -29,7 +29,7 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'ml', 'habit_id', 'plan_id', 'title', 'day', 'start', 'duration_min', 'amount', 'category', 'note', 'mode'],
+        required: ['type', 'ml', 'habit_id', 'plan_id', 'title', 'day', 'start', 'end', 'duration_min', 'amount', 'category', 'note', 'mode'],
         properties: {
           type: { enum: ['water', 'habit_done', 'habit_skip', 'plan_done', 'plan', 'expense'] },
           ml: nullable({ type: 'integer' }),
@@ -38,6 +38,7 @@ const SCHEMA = {
           title: nullable({ type: 'string' }),
           day: nullable({ enum: ['today', 'tomorrow', 'yesterday'] }),
           start: nullable({ type: 'string', description: '24h "HH:MM"' }),
+          end: nullable({ type: 'string', description: '24h "HH:MM"' }),
           duration_min: nullable({ type: 'integer' }),
           amount: nullable({ type: 'number' }),
           category: nullable({ type: 'string' }),
@@ -61,7 +62,7 @@ const GROQ_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'ml', 'habit_id', 'plan_id', 'title', 'day', 'start', 'duration_min', 'amount', 'category', 'note', 'mode'],
+        required: ['type', 'ml', 'habit_id', 'plan_id', 'title', 'day', 'start', 'end', 'duration_min', 'amount', 'category', 'note', 'mode'],
         properties: {
           type: { type: 'string', enum: ['water', 'habit_done', 'habit_skip', 'plan_done', 'plan', 'expense'] },
           ml: orNull('integer'),
@@ -70,6 +71,7 @@ const GROQ_SCHEMA = {
           title: orNull('string'),
           day: orNull('string'),
           start: orNull('string'),
+          end: orNull('string'),
           duration_min: orNull('integer'),
           amount: orNull('number'),
           category: orNull('string'),
@@ -90,7 +92,14 @@ Action types:
 - habit_skip: they are skipping a habit today on purpose (rest day, "skip X today").
 - plan_done: they say they already did one of their open plans ("paid the gas bill"). plan_id must be one of the listed plan ids.
 - expense: they spent money ("25 rupees groceries", "paid 475 on Blinkit via Amazon Pay", "200 auto"). amount in rupees ("1.5k" = 1500). category = one of the listed category ids that fits best, or null if you can't tell. note = the shop or item if they named one ("Blinkit"), else null. mode = how they paid if said (UPI for GPay/PhonePe/Paytm, Cash, Card, Amazon Pay), else null. day = "yesterday" if they said so, else "today". Several spends in one sentence = several expense actions.
-- plan: something to do later. title = a short, clean task name in Title case, 2-6 words, without filler, dates or times ("so make a plan to meet my house owner at 7 pm" -> "Meet house owner"). day = "tomorrow" if they say tomorrow, otherwise "today". start = "HH:MM" 24h if they gave a time, else null; a bare hour like "at 7" means the next sensible time while awake (they wake at {WAKE}). duration_min if they said how long, else null.
+- plan: something to do later. title = a short, clean task name in Title case, 2-6 words, without filler, dates or times ("so make a plan to meet my house owner at 7 pm" -> "Meet house owner"). day = "tomorrow" if they say tomorrow, otherwise "today". start = "HH:MM" 24h if they gave a time, else null; a bare hour like "at 7" means the next sensible time while awake (they wake at {WAKE}). end = "HH:MM" 24h if they said when it ends ("7:30 to 8:30" -> start 19:30, end 20:30), else null. duration_min if they said how long, else null.
+
+Times: am/pm said once covers the times around it ("7:30 pm to 8:30 gym, 8:30 to 9:30 shower" -> all pm). A time before their wake-up hour with no am/pm is in the evening. Ranges follow one another, so "8:30 to 9:30" after "7:30 to 8:30 pm" is pm too.
+
+Several plans: people often list a whole evening in one breath, with stutters and filler. Make one plan per time range or time.
+Example: "add 7:30 p.m. to 8:30 p.m. gym and 8:30 to 9:30 shower from 9:30 to 11:30 is what do you call it is outing" ->
+  plan "Gym" 19:30-20:30, plan "Shower" 20:30-21:30, plan "Outing" 21:30-23:30.
+Example: "tomorrow gym 7 to 8 am then office standup at 10" -> plan "Gym" tomorrow 07:00-08:00, plan "Office standup" tomorrow 10:00.
 
 Rules:
 - One sentence can hold several actions ("I meditated and drank half a litre, and add gym tomorrow at 7" -> three actions). Return them in the order said.
@@ -139,10 +148,11 @@ async function askGroq(system: string, user: string): Promise<string | null> {
     signal: AbortSignal.timeout(12_000),
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
-      reasoning_effort: 'low',
+      // A little more thinking: several plans with times in one breath need it, and Groq is still well inside Siri's wait.
+      reasoning_effort: 'medium',
       include_reasoning: false,
       temperature: 0,
-      max_completion_tokens: 2000,
+      max_completion_tokens: 4000,
       response_format: { type: 'json_schema', json_schema: { name: 'sky_actions', strict: true, schema: GROQ_SCHEMA } },
       messages: [
         { role: 'system', content: system },
@@ -197,7 +207,15 @@ function clean(raw: Record<string, unknown>[], ctx: { habits: { id: string }[]; 
       });
     else if (a.type === 'plan' && typeof a.title === 'string' && a.title.trim()) {
       const start = typeof a.start === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(a.start) ? a.start : null;
-      const dur = typeof a.duration_min === 'number' && a.duration_min >= 5 && a.duration_min <= 720 ? Math.round(a.duration_min) : null;
+      const end = typeof a.end === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(a.end) ? a.end : null;
+      const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+      const span = start && end ? (mins(end) - mins(start) + 1440) % 1440 : null;
+      const dur =
+        span && span >= 5 && span <= 720
+          ? span
+          : typeof a.duration_min === 'number' && a.duration_min >= 5 && a.duration_min <= 720
+            ? Math.round(a.duration_min)
+            : null;
       out.push({ type: 'plan', title: a.title.trim().slice(0, 80), day: a.day === 'tomorrow' ? 'tomorrow' : 'today', start, duration_min: dur });
     }
   }

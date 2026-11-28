@@ -9,7 +9,7 @@ import { PlanRows } from '../components/PlanRows';
 import { DayCalendar } from '../components/DayCalendar';
 import { PlusIcon, StarIcon } from '../components/icons';
 import { dayProfile, fmtDuration, fmtTime, freeFromNow, sinceWake, timeBudget, windowLength } from '../lib/time';
-import { parsePlan } from '../lib/parsePlan';
+import { parsePlan, splitPlans } from '../lib/parsePlan';
 import { haptic } from '../lib/feedback';
 import type { Plan } from '../types';
 import { planMetaText } from '../lib/planMeta';
@@ -165,6 +165,15 @@ function QuickPlan({ day, label, onMore }: { day: string; label: string; onMore:
   const add = () => {
     const t = text.trim();
     if (!t) return;
+    // Several at once: "gym 7:30-8:30pm, shower 8:30-9:30, outing 9:30 to 11:30"
+    const many = splitPlans(t, Number(wake.slice(0, 2)));
+    if (many.length >= 2) {
+      haptic(8);
+      for (const m of many) addPlan(day, m.title, false, { start: m.start, duration: m.duration });
+      setText('');
+      showToast(`Added ${many.length} plans · ${many.map((m) => m.title).join(', ')}`, { tone: 'plan' });
+      return;
+    }
     const p = parsePlan(t, Number(wake.slice(0, 2)));
     if (!p.title) return;
     haptic(8);

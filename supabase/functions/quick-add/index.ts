@@ -9,7 +9,7 @@
 //   anything else, e.g. "Gym tomorrow at 7pm 1h"     → adds a plan
 // Replies with one short sentence for Siri to read out.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { parsePlan } from './parsePlan.ts';
+import { parsePlan, splitPlans } from './parsePlan.ts';
 import { detectIntent, habitScore, isSpendTalk, parseBankSms, parseSpends, sortAnswer } from './intent.ts';
 import { understand, type Action } from './ai.ts';
 
@@ -40,6 +40,11 @@ function todayIn(tz: string) {
   return Number(get('hour')) < CUTOFF_HOUR ? addDays(date, -1) : date;
 }
 
+/** "19:30" + 60 → "20:30" */
+const endOf = (start: string, min: number) => {
+  const m = (Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) + min) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
 const fmt = (t: string) => {
   const [h, m] = t.split(':').map(Number);
   return `${h % 12 === 0 ? 12 : h % 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`;
@@ -238,10 +243,44 @@ Deno.serve(async (req) => {
     actions = isSpendTalk(text, categories, merchants)
       ? parseSpends(text, categories, merchants).map((x) => ({ type: 'expense' as const, amount: x.amount, category: x.category ?? null, note: x.note ?? null, mode: x.mode ?? null, day: x.day }))
       : fromRules(text, forAi, Number(wake.slice(0, 2)));
+  // Several timed plans in one breath ("7:30 to 8:30 pm gym and 8:30 to 9:30 shower…"): the plan reader checks the AI.
+  // Same number of plans → keep the AI's titles, take the times from the reader; otherwise the reader's plans win.
+  const listed = splitPlans(text, Number(wake.slice(0, 2)));
+  const aiPlans = actions.filter((a) => a.type === 'plan');
+  if (listed.length >= 2 && aiPlans.length >= 1 && aiPlans.length <= listed.length) {
+    const asAction = (p: (typeof listed)[number], title = p.title): Action => ({
+      type: 'plan',
+      title,
+      day: p.when === 'tomorrow' ? 'tomorrow' : aiPlans[0]?.type === 'plan' ? aiPlans[0].day : 'today',
+      start: p.start ?? null,
+      duration_min: p.duration ?? null,
+    });
+    const plansFixed = listed.map((p, i) => asAction(p, aiPlans.length === listed.length && aiPlans[i].type === 'plan' ? aiPlans[i].title : p.title));
+    actions = [...actions.filter((a) => a.type !== 'plan'), ...plansFixed];
+  } else if (aiPlans.length === 1 && listed.length < 2) {
+    // One plan: if the AI's time is 12 hours off what was said ("7:30 pm" → 07:30), use what was said.
+    const said = parsePlan(text, Number(wake.slice(0, 2)));
+    const a = aiPlans[0];
+    if (a.type === 'plan' && said.start && a.start && said.start !== a.start) {
+      const diff = Math.abs(Number(said.start.slice(0, 2)) * 60 + Number(said.start.slice(3)) - (Number(a.start.slice(0, 2)) * 60 + Number(a.start.slice(3))));
+      if (diff === 720) actions = actions.map((x) => (x === a ? { ...a, start: said.start! } : x));
+    }
+  }
   if (!actions.length) return say("I didn't catch anything to add. Try: Gym tomorrow at 7, or I drank a litre of water.");
 
   const said: string[] = [];
+  const added: { title: string; day: string; start: string | null; dur: number | null }[] = [];
   for (const a of actions) said.push(await run(a));
+  // Plans are read back together: "Added 3 plans for today: Gym 7:30 to 8:30 pm, …"
+  if (added.length) {
+    const when = (p: (typeof added)[number]) => (p.start ? `${p.dur ? `${fmt(p.start)} to ${fmt(endOf(p.start, p.dur))}` : `at ${fmt(p.start)}`}` : '');
+    const days = [...new Set(added.map((p) => p.day))];
+    said.push(
+      added.length === 1
+        ? `Added ${added[0].title}, ${added[0].day}${added[0].start ? ` ${when(added[0])}` : ''}.`
+        : `Added ${added.length} plans for ${days.length === 1 ? days[0] : 'today and tomorrow'}: ${added.map((p) => `${p.title}${p.start ? ` ${when(p)}` : ''}`).join(', ')}.`,
+    );
+  }
   return say(said.filter(Boolean).join(' '));
 
   async function run(a: Action): Promise<string> {
@@ -319,6 +358,7 @@ Deno.serve(async (req) => {
       remind_offset: a.start ? 10 : null,
     });
     if (error) return `Sorry, I couldn't save ${title}.`;
-    return `Added ${title}, ${a.day}${a.start ? ` at ${fmt(a.start)}` : ''}.`;
+    added.push({ title, day: a.day, start: a.start, dur: a.start ? Math.max(15, a.duration_min ?? 30) : null });
+    return '';
   }
 });
