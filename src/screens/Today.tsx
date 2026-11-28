@@ -32,7 +32,6 @@ export function Today({ today, hour }: { today: string; hour: number }) {
 
   const stats = useMemo(() => dayStats(data, today), [data, today]);
   const st = useMemo(() => streakFor(data, today, profile), [data, today, profile]);
-  const wide = useWide();
   const todayHabits = habitsOn(data, today);
   const todayPlans = plansOn(data, today);
   const tomorrowCount = plansOn(data, addDays(today, 1)).length;
@@ -330,8 +329,8 @@ export function Today({ today, hour }: { today: string; hour: number }) {
         )}
       </AnimatePresence>
 
-      {/* Habits then Plans on phones; side by side when there's room */}
-      <div className={wide ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-4'}>
+      {/* Habits | Plans side by side: everything for today in one glance, no scrolling */}
+      <div className="grid grid-cols-2 gap-2.5">
         <section className="min-w-0">
           <ColumnHeader
             title="Habits"
@@ -357,7 +356,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
               habits={todayHabits}
               day={today}
               showTiny={hour >= 18 || hour < 2}
-              compact={wide}
+              compact
             />
           ) : (
             <EmptyColumn text="No habits yet" cta="Add a habit" onClick={() => editHabit('new')} />
@@ -381,7 +380,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
             }
           />
           {todayPlans.length ? (
-            <PlanRows plans={todayPlans} compact={wide} />
+            <PlanRows plans={todayPlans} compact />
           ) : (
             <SmartEmptyPlans today={today} onAdd={addPlan} />
           )}
@@ -483,15 +482,3 @@ function useCelebrations(allHabits: boolean, perfect: boolean, day: string) {
   }, [allHabits, perfect, day]);
 }
 
-/** Two columns only when the screen is wide enough for them to read well (tablets, big landscape). */
-function useWide(min = 560) {
-  const q = `(min-width: ${min}px)`;
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, [q]);
-  return wide;
-}
