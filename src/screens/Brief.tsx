@@ -9,6 +9,17 @@ import { BRIEF_URL } from '../config';
  * It loads the real site, so anything new shipped there shows up here with no change to Sky.
  * Stays loaded once opened, so switching to Habits/Money and back keeps your place.
  */
+/**
+ * Full screen height. Newer iPhones stop a panel pinned to the bottom edge (bottom: 0) short of
+ * the real bottom in a Home Screen app, which left a strip under the brief. So the panel is
+ * sized from the top instead: the largest viewport height, or, in the Home Screen app, the
+ * screen's own height, whichever is taller.
+ */
+const standalone =
+  typeof window !== 'undefined' &&
+  ((navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia?.('(display-mode: standalone)').matches);
+const FULL_HEIGHT = standalone ? `max(100lvh, ${window.screen.height}px)` : '100lvh';
+
 export function Brief({ visible }: { visible: boolean }) {
   const [loaded, setLoaded] = useState(false);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
@@ -58,7 +69,7 @@ export function Brief({ visible }: { visible: boolean }) {
   }, [visible, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`fixed inset-0 z-30 bg-bg ${visible ? '' : 'hidden'}`} aria-hidden={!visible}>
+    <div className={`fixed inset-x-0 top-0 z-30 bg-bg ${visible ? '' : 'hidden'}`} style={{ height: FULL_HEIGHT }} aria-hidden={!visible}>
       <div ref={homeBar} className="pointer-events-none invisible absolute bottom-0 h-[env(safe-area-inset-bottom)] w-px" aria-hidden />
       <div className="absolute inset-0">
         {!offline || loaded ? (
