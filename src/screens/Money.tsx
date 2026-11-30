@@ -4,8 +4,8 @@ import { useStore, useUI } from '../store';
 import { addDays, formatDay } from '../lib/date';
 import { clock } from '../lib/receipts';
 import { CAT_COLORS, byCategory, counted, dueRepeats, inr, merchantKey, monthBudget, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
-import { parseBankSms } from '../lib/intent';
-import { CategoryPicker } from '../components/CategoryPicker';
+import { CategoryPicker, emojiFor } from '../components/CategoryPicker';
+import { SPEND_WORDS, parseBankSms } from '../lib/intent';
 import type { Expense, MoneyCategory } from '../types';
 import { Sheet } from '../components/Sheet';
 import { haptic } from '../lib/feedback';
@@ -655,11 +655,14 @@ export function MoneyBudget({ today }: { today: string }) {
         onClose={() => setEditing(null)}
         onSave={(c) => {
           const exists = money.categories.some((x) => x.id === c.id);
-          setMoney({ categories: exists ? money.categories.map((x) => (x.id === c.id ? c : x)) : [...money.categories, c] });
+          const rest = money.categories.filter((x) => x.id !== 'other');
+          const other = money.categories.filter((x) => x.id === 'other');
+          setMoney({ categories: exists ? money.categories.map((x) => (x.id === c.id ? c : x)) : [...rest, c, ...other] });
           setEditing(null);
         }}
         onDelete={(id) => {
-          setMoney({ categories: money.categories.filter((x) => x.id !== id) });
+          // A built-in one stays removed (it isn't added back as a new default).
+          setMoney({ categories: money.categories.filter((x) => x.id !== id), hidden: [...new Set([...(money.hidden ?? []), id])] });
           setEditing(null);
         }}
       />
@@ -791,6 +794,7 @@ function CategorySheet({
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('');
   const [budget, setBudget] = useState('');
+  const [words, setWords] = useState('');
   const [key, setKey] = useState<string | null>(null);
   const id = c?.id ?? 'new';
   if (target && key !== id) {
@@ -798,6 +802,7 @@ function CategorySheet({
     setName(c?.name ?? '');
     setEmoji(c?.emoji ?? '🏷️');
     setBudget(c?.budget ? String(c.budget) : '');
+    setWords((c?.words ?? []).join(', '));
   }
   if (!target && key) setKey(null);
   const b = Math.round(Number(budget.replace(/,/g, '')));
@@ -829,11 +834,34 @@ function CategorySheet({
         </div>
         <div className="flex-1">
           <label className="block text-[13px] font-medium text-muted">Name</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pets" className={field} />
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (!c && (!emoji || emoji === '🏷️' || emoji === emojiFor(name))) setEmoji(emojiFor(e.target.value));
+            }}
+            placeholder="e.g. Pets"
+            className={field}
+          />
         </div>
       </div>
+      <label className="mt-4 block text-[13px] font-medium text-muted">Words that mean this</label>
+      <input value={words} onChange={(e) => setWords(e.target.value)} placeholder={c && SPEND_WORDS[c.id] ? 'Add your own, comma-separated' : 'e.g. dog food, vet, pet shop'} className={field} />
+      <p className="mt-1.5 text-[12px] text-faint">
+        Say or type any of these (“200 {(words.split(',')[0] || name || 'vet').trim().toLowerCase()}”) and Sky files it here.
+        {c && SPEND_WORDS[c.id] ? ` Already understands: ${SPEND_WORDS[c.id].slice(0, 8).join(', ')}…` : ''}
+      </p>
       <button
-        onClick={() => name.trim() && onSave({ id: c?.id ?? crypto.randomUUID().slice(0, 8), name: name.trim(), emoji: emoji.trim() || '🏷️', budget: b > 0 ? b : undefined })}
+        onClick={() =>
+          name.trim() &&
+          onSave({
+            id: c?.id ?? `c-${crypto.randomUUID().slice(0, 8)}`,
+            name: name.trim(),
+            emoji: emoji.trim() || '🏷️',
+            budget: b > 0 ? b : undefined,
+            words: words.split(/[,;\n]+/).map((w) => w.trim().toLowerCase()).filter(Boolean).slice(0, 20) || undefined,
+          })
+        }
         disabled={!name.trim()}
         className="mt-6 w-full rounded-2xl bg-plan py-4 text-[16px] font-semibold text-white disabled:opacity-30"
       >

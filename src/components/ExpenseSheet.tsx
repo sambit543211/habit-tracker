@@ -9,6 +9,7 @@ import { Switch } from './Switch';
 import { haptic } from '../lib/feedback';
 import { receiptsAvailable, receiptUrl, removeReceipt, stamp, uploadReceipt } from '../lib/receipts';
 import type { MoneyCategory } from '../types';
+import { NewCategoryTile } from './CategoryPicker';
 
 /** "120+45-5" → 160 (only + and −, like a shop calculator). NaN when unfinished. */
 export function evalAmount(expr: string) {
@@ -100,14 +101,14 @@ export function ExpenseSheet({ today }: { today: string }) {
     });
   };
 
-  const save = (cat = category) => {
+  const save = (cat = category, picked?: MoneyCategory) => {
     if (!(value > 0 && value < 10_000_000)) {
       setShake((n) => n + 1);
       haptic([10, 40, 10]);
       return;
     }
     if (!cat) return;
-    const c = money.categories.find((x) => x.id === cat);
+    const c = picked ?? money.categories.find((x) => x.id === cat);
     const data = { amount: value, category: cat, mode, note: note.trim() || undefined, day, excluded: count ? undefined : true, receipt };
     if (editing?.receipt && editing.receipt !== receipt) void removeReceipt(editing.receipt);
     fresh.current = [];
@@ -132,11 +133,11 @@ export function ExpenseSheet({ today }: { today: string }) {
   const pickCategory = (c: MoneyCategory) => {
     setCategory(c.id);
     // New expense: the category tap is the save.
-    if (!editing) save(c.id);
+    if (!editing) save(c.id, c);
   };
 
   const chip = (on: boolean) => `min-h-9 rounded-full border px-3 text-[13px] font-medium ${on ? 'border-plan bg-plan/15 text-text' : 'border-line bg-surface-2 text-muted'}`;
-  const shown = allCats ? ordered : ordered.slice(0, 8);
+  const shown = allCats ? ordered : ordered.slice(0, 7);
   const dayLabel = day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : formatDay(day, { day: 'numeric', month: 'short' });
 
   return (
@@ -285,12 +286,13 @@ export function ExpenseSheet({ today }: { today: string }) {
             <span className="line-clamp-1 text-[11.5px] font-medium text-muted">{c.name.split(/[ /&]/)[0]}</span>
           </motion.button>
         ))}
-        {!allCats && ordered.length > 8 && (
+        {!allCats && ordered.length > 7 && (
           <button onClick={() => setAllCats(true)} className="flex min-h-[64px] flex-col items-center justify-center rounded-2xl bg-surface-2 text-[12px] font-semibold text-plan">
             <span className="text-[18px]">⋯</span>
-            {ordered.length - 8} more
+            {ordered.length - 7} more
           </button>
         )}
+        {allCats && <NewCategoryTile onCreated={(c) => pickCategory(c)} />}
       </div>
 
       {/* Calculator keypad */}

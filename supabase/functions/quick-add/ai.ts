@@ -111,7 +111,7 @@ Rules:
 type Ctx = {
   habits: { id: string; name: string }[];
   plans: { id: string; title: string; day: string }[];
-  categories: { id: string; name: string }[];
+  categories: { id: string; name: string; words?: string[] }[];
   now: string;
   wake: string;
 };
@@ -122,7 +122,7 @@ export async function understand(text: string, ctx: Ctx): Promise<Action[] | nul
     `Now: ${ctx.now}`,
     `Habits:\n${ctx.habits.map((h) => `- ${h.id}: ${h.name}`).join('\n') || '(none)'}`,
     `Open plans:\n${ctx.plans.map((p) => `- ${p.id}: ${p.title} (${p.day})`).join('\n') || '(none)'}`,
-    `Expense categories:\n${ctx.categories.map((c) => `- ${c.id}: ${c.name}`).join('\n')}`,
+    `Expense categories:\n${ctx.categories.map((c) => `- ${c.id}: ${c.name}${c.words?.length ? ` (also: ${c.words.join(', ')})` : ''}`).join('\n')}`,
   ].join('\n\n');
   const system = SYSTEM.replace('{WAKE}', ctx.wake);
   const user = `${context}\n\nThey said: "${text}"`;
