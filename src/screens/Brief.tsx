@@ -30,18 +30,47 @@ export function Brief({ visible }: { visible: boolean }) {
     if (!offline && !loaded) setAttempt((n) => n + 1);
   }, [offline]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Tell the page how much room our switch takes and how much the home bar needs. The phone
+  // measures a page shown inside Sky as if it filled the screen, so it fills the screen (under
+  // the switch) and uses these exact numbers, instead of guessing.
+  const header = useRef<HTMLDivElement>(null);
+  const homeBar = useRef<HTMLDivElement>(null);
+  const send = () => {
+    const top = header.current?.getBoundingClientRect().bottom ?? 0;
+    const bottom = homeBar.current?.getBoundingClientRect().height ?? 0;
+    if (top > 0) frame.current?.contentWindow?.postMessage({ type: 'sky:frame', top, bottom }, new URL(BRIEF_URL).origin);
+  };
+  useEffect(() => {
+    if (!visible) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === frame.current?.contentWindow && e.data?.type === 'sky:ready') send();
+    };
+    window.addEventListener('message', onMessage);
+    window.addEventListener('resize', send);
+    const ro = header.current ? new ResizeObserver(send) : null;
+    if (header.current) ro?.observe(header.current);
+    send();
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('resize', send);
+      ro?.disconnect();
+    };
+  }, [visible, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <div className={`fixed inset-0 z-30 flex flex-col bg-bg ${visible ? '' : 'hidden'}`} aria-hidden={!visible}>
-      <div className="safe-top mx-auto w-full max-w-md px-4">{visible && <ModeSwitch />}</div>
-      {/* Runs to the bottom edge: Morning Edition keeps clear of the home bar itself. */}
-      <div className="relative min-h-0 flex-1">
+    <div className={`fixed inset-0 z-30 bg-bg ${visible ? '' : 'hidden'}`} aria-hidden={!visible}>
+      <div ref={homeBar} className="pointer-events-none invisible absolute bottom-0 h-[env(safe-area-inset-bottom)] w-px" aria-hidden />
+      <div className="absolute inset-0">
         {!offline || loaded ? (
           <iframe
             key={attempt}
             ref={frame}
             src={BRIEF_URL}
             title="Morning Edition"
-            onLoad={() => setLoaded(true)}
+            onLoad={() => {
+              setLoaded(true);
+              send();
+            }}
             allow="clipboard-write; web-share; fullscreen"
             className={`size-full border-0 transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
           />
@@ -60,6 +89,9 @@ export function Brief({ visible }: { visible: boolean }) {
             )}
           </div>
         )}
+      </div>
+      <div ref={header} className="safe-top absolute inset-x-0 top-0 z-10 bg-bg">
+        <div className="mx-auto w-full max-w-md px-4">{visible && <ModeSwitch />}</div>
       </div>
     </div>
   );
