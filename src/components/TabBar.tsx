@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { useStore, useUI } from '../store';
-import { CalendarIcon, ChartIcon, GaugeIcon, NoSmokeIcon, PieIcon, SunIcon, UserIcon, UsersIcon, WalletIcon } from './icons';
+import { CalendarIcon, ChartIcon, GaugeIcon, NoSmokeIcon, PieIcon, PlusIcon, SunIcon, UserIcon, UsersIcon, WalletIcon } from './icons';
 import { haptic } from '../lib/feedback';
 import { useSync } from '../sync';
 
@@ -34,9 +34,25 @@ export function TabBar({ planBadge }: { planBadge?: boolean }) {
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(calc(env(safe-area-inset-bottom)-14px),10px)]">
       <div className="tabbar flex w-full max-w-md items-center justify-between rounded-[26px] p-1.5">
-        {tabs.map(({ id, label, Icon }) => {
+        {tabs.map(({ id, label, Icon }, i) => {
           const active = current === id;
+          // Money: the add button sits in the middle of the bar, so it never covers a row.
+          const addHere = mode === 'money' && i === 2;
           return (
+            <span key={id} className="contents">
+            {addHere && (
+              <motion.button
+                whileTap={{ scale: 0.9 }}
+                onClick={() => {
+                  haptic(8);
+                  useUI.getState().openExpense('new');
+                }}
+                aria-label="Add expense"
+                className="mx-1 grid size-12 shrink-0 place-items-center rounded-full bg-plan text-white shadow-[0_6px_18px_color-mix(in_srgb,var(--plan)_40%,transparent)]"
+              >
+                <PlusIcon size={24} strokeWidth={2.5} />
+              </motion.button>
+            )}
             <button
               key={id}
               onClick={() => {
@@ -68,6 +84,7 @@ export function TabBar({ planBadge }: { planBadge?: boolean }) {
               </span>
               <span className={`relative truncate text-[12px] ${active ? 'font-semibold text-text' : 'font-medium text-muted'}`}>{label}</span>
             </button>
+            </span>
           );
         })}
       </div>

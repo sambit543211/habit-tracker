@@ -59,7 +59,7 @@ function Row({ habit: h, onDrop }: { habit: Habit; onDrop: () => void }) {
             </span>
           )}
         </span>
-        <span className="text-[13px] text-faint">Edit ›</span>
+        <span className="text-[15px] text-faint" aria-hidden>›</span>
       </button>
     </Reorder.Item>
   );

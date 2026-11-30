@@ -9,12 +9,15 @@ export function CategoryPicker({
   categories,
   onPick,
   onClose,
+  onSkip,
 }: {
   open: boolean;
   title: string;
   categories: MoneyCategory[];
   onPick: (c: MoneyCategory) => void;
   onClose: () => void;
+  /** "Don't count" (own-account transfer, money lent…) */
+  onSkip?: () => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} z={60}>
@@ -35,6 +38,12 @@ export function CategoryPicker({
           </motion.button>
         ))}
       </div>
+      <p className="mt-2 text-[12px] text-faint">Sky remembers this payee and suggests it next time.</p>
+      {onSkip && (
+        <button onClick={onSkip} className="mt-2 min-h-11 w-full rounded-2xl bg-surface-2 text-[14px] font-medium text-muted">
+          Don't count it (transfer, money lent…)
+        </button>
+      )}
     </Sheet>
   );
 }

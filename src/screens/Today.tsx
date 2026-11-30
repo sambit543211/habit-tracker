@@ -247,14 +247,12 @@ export function Today({ today, hour }: { today: string; hour: number }) {
                 <span className="min-w-0 truncate text-[13px] font-medium">
                   <span aria-hidden>👥 </span>
                   {pendingInvite
-                    ? invites > 1
-                      ? `${invites} circle requests`
-                      : 'Circle request'
+                    ? `${invites > 1 ? invites : 1} circle request${invites > 1 ? 's' : ''}`
                     : both
                       ? `Circle ${cs!.done}/${cs!.total}${nudges ? ` · 👋${nudges}` : bestGroup > 0 ? ` · 🔥${bestGroup}` : ''}`
                       : `Circle · ${cs!.done} of ${cs!.total} done${bestGroup > 0 ? ` · 🔥 ${bestGroup} together` : ''}${nudges ? ` · 👋 ${nudges}` : ''}`}
                 </span>
-                {cs && (
+                {cs && !pendingInvite && (
                   <span className="tabular shrink-0 text-[15px] font-bold" style={{ color: tone(cs.score) }}>
                     {Math.round(cs.score * 100)}%
                   </span>

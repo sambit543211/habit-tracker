@@ -190,7 +190,7 @@ function QuickPlan({ day, label, onMore }: { day: string; label: string; onMore:
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && add()}
         enterKeyHint="done"
-        placeholder={`Add a plan for ${label}… (e.g. gym at 7)`}
+        placeholder="Type a plan — e.g. gym at 7"
         aria-label={`Add a plan for ${label}`}
         className="min-h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-plan/70"
       />

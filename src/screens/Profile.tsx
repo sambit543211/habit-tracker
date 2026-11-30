@@ -13,6 +13,7 @@ import { FlameIcon, PlusIcon } from '../components/icons';
 import { fmtDuration, weekStart, windowLength } from '../lib/time';
 import { achievements, levelFor, weekSummary, weeklyQuest } from '../lib/game';
 import { Switch } from '../components/Switch';
+import { SmsGuide } from '../components/SmsGuide';
 
 /** Share text via the iOS share sheet, falling back to the clipboard. */
 export async function shareText(text: string): Promise<'shared' | 'copied' | 'failed'> {
@@ -38,6 +39,8 @@ export const initials = (name?: string) =>
 
 export function Profile({ today }: { today: string }) {
   const data = useData();
+  const moneyMode = useUI((s) => s.mode) === 'money';
+  const [smsGuide, setSmsGuide] = useState(false);
   const { startDay } = data;
   const profile = useStore((s) => s.profile);
   const weeklyReviews = useStore((s) => s.weeklyReviews);
@@ -123,11 +126,32 @@ export function Profile({ today }: { today: string }) {
             <span className="text-[12.5px] text-faint">Tap to edit</span>
           </button>
         )}
-        {startDay && (
+        {startDay && !moneyMode && (
           <p className="mt-1 text-[14px] text-muted">Keeping promises since {formatDay(startDay, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
         )}
       </header>
 
+      {moneyMode ? (
+        /* Money: only what matters for money — the rest lives in Habits */
+        <section className="card divide-y divide-line px-4 py-1">
+          <button onClick={() => setSmsGuide(true)} className="flex min-h-14 w-full items-center justify-between gap-3 text-left">
+            <span>
+              <span className="block text-[15px] font-medium">📩 Auto-log bank SMS</span>
+              <span className="block text-[12.5px] text-faint">Every UPI payment lands in To sort by itself</span>
+            </span>
+            <span className="text-faint">›</span>
+          </button>
+          <button onClick={() => useUI.getState().setTab('budget')} className="flex min-h-14 w-full items-center justify-between gap-3 text-left">
+            <span>
+              <span className="block text-[15px] font-medium">🏷 Budget, categories & payment modes</span>
+              <span className="block text-[12.5px] text-faint">Monthly budget, favourites, UPI / Cash / Card</span>
+            </span>
+            <span className="text-faint">›</span>
+          </button>
+          <SmsGuide open={smsGuide} onClose={() => setSmsGuide(false)} />
+        </section>
+      ) : (
+        <>
       {/* Habits: add, edit, remove — right here */}
       <section className="card px-4 py-4">
         <div className="flex items-center justify-between">
@@ -255,6 +279,8 @@ export function Profile({ today }: { today: string }) {
           Share my week
         </button>
       </section>
+        </>
+      )}
 
       <Group title="Settings" hint="Streak rule, reminders, Siri & Quick page, your day, appearance">
         <section className="card px-4 py-4">
