@@ -525,9 +525,9 @@ export interface Toast {
 
 interface UI {
   tab: 'today' | 'plan' | 'insights' | 'profile' | 'quit' | 'circle' | 'money' | 'mstats' | 'budget';
-  /** Habits ⇄ Money switch at the top; remembered on this device */
-  mode: 'habits' | 'money';
-  setMode: (m: 'habits' | 'money') => void;
+  /** Habits · Money · Brief switch at the top; remembered on this device */
+  mode: Mode;
+  setMode: (m: Mode) => void;
   /** Quit: the craving room is open (also opened straight from "Hey Siri, craving") */
   craving: boolean;
   setCraving: (on: boolean) => void;
@@ -558,9 +558,11 @@ interface UI {
   editHabit: (id: string | 'new' | null) => void;
 }
 
-const savedMode = (): 'habits' | 'money' => {
+export type Mode = 'habits' | 'money' | 'brief';
+const savedMode = (): Mode => {
   try {
-    return localStorage.getItem('sky-mode') === 'money' ? 'money' : 'habits';
+    const m = localStorage.getItem('sky-mode');
+    return m === 'money' || m === 'brief' ? m : 'habits';
   } catch {
     return 'habits';
   }
