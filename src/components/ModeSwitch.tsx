@@ -1,31 +1,52 @@
 import { motion } from 'framer-motion';
 import { useUI } from '../store';
+import type { Mode } from '../store';
 import { haptic } from '../lib/feedback';
+import { CheckIcon, SunIcon, WalletIcon } from './icons';
 
-/** Habits ⇄ Money, at the top of every main screen. */
+/** Each space has its own colour, so the filled tab always says where you are. */
+const MODES: { id: Mode; label: string; Icon: typeof SunIcon; bg: string; fg: string }[] = [
+  { id: 'habits', label: 'Habits', Icon: CheckIcon, bg: 'var(--habit)', fg: 'var(--on-habit)' },
+  { id: 'money', label: 'Money', Icon: WalletIcon, bg: 'var(--plan)', fg: 'var(--on-accent)' },
+  { id: 'brief', label: 'Brief', Icon: SunIcon, bg: 'var(--gold)', fg: '#1c1200' },
+];
+
+/** Habits · Money · Brief, at the top of every main screen. */
 export function ModeSwitch() {
   const mode = useUI((s) => s.mode);
   const setMode = useUI((s) => s.setMode);
   return (
-    <div className="flex justify-center pb-1">
-      <div className="flex rounded-full bg-surface-2 p-0.5" role="radiogroup" aria-label="Habits or Money">
-        {(['habits', 'money'] as const).map((m) => (
-          <button
-            key={m}
-            role="radio"
-            aria-checked={mode === m}
-            onClick={() => {
-              if (mode === m) return;
-              haptic(8);
-              setMode(m);
-              window.scrollTo({ top: 0 });
-            }}
-            className={`relative min-h-8 rounded-full px-3.5 text-[12.5px] font-semibold ${mode === m ? 'text-text' : 'text-muted'}`}
-          >
-            {mode === m && <motion.span layoutId="mode-pill" className="absolute inset-0 rounded-full bg-surface shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-            <span className="relative">{m === 'habits' ? '✅ Habits' : '₹ Money'}</span>
-          </button>
-        ))}
+    <div className="pb-2">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-surface-2 p-1" role="tablist" aria-label="Habits, Money or Brief">
+        {MODES.map(({ id, label, Icon, bg, fg }) => {
+          const on = mode === id;
+          return (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => {
+                if (on) return;
+                haptic(8);
+                setMode(id);
+                window.scrollTo({ top: 0 });
+              }}
+              className={`relative flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition-colors ${on ? '' : 'text-muted active:bg-surface-3'}`}
+              style={on ? { color: fg } : undefined}
+            >
+              {on && (
+                <motion.span
+                  layoutId="mode-pill"
+                  className="absolute inset-0 rounded-xl"
+                  style={{ background: bg, boxShadow: `0 4px 14px color-mix(in srgb, ${bg} 35%, transparent)` }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                />
+              )}
+              <Icon size={17} strokeWidth={on ? 2.6 : 2} className="relative" />
+              <span className="relative">{label}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

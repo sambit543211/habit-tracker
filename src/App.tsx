@@ -23,6 +23,7 @@ const MoneyDaily = lazy(() => import('./screens/Money').then((m) => ({ default: 
 const MoneyStats = lazy(() => import('./screens/Money').then((m) => ({ default: m.MoneyStats })));
 const MoneyBudget = lazy(() => import('./screens/Money').then((m) => ({ default: m.MoneyBudget })));
 import { ModeSwitch } from './components/ModeSwitch';
+import { Brief } from './screens/Brief';
 import { ExpenseSheet } from './components/ExpenseSheet';
 import { NamePrompt } from './screens/NamePrompt';
 import { Toast } from './components/Toast';
@@ -36,6 +37,12 @@ import { CLOUD_ENABLED } from './config';
 export default function App() {
   const onboarded = useStore((s) => s.onboarded);
   const tab = useUI((s) => s.tab);
+  const mode = useUI((s) => s.mode);
+  // The brief loads once and then stays, so hopping to Habits/Money and back keeps your place.
+  const [briefOpened, setBriefOpened] = useState(mode === 'brief');
+  useEffect(() => {
+    if (mode === 'brief') setBriefOpened(true);
+  }, [mode]);
   // #quick → the one-screen Quick page (save it to the Home Screen as a second icon).
   const [quick, setQuick] = useState(() => location.hash === '#quick');
   useEffect(() => {
@@ -85,8 +92,18 @@ export default function App() {
       </>
     );
 
+  // Brief sits first in both trees, so React keeps the same page loaded when you switch away and back.
+  if (mode === 'brief')
+    return (
+      <>
+        <Brief visible />
+        <Toast />
+      </>
+    );
+
   return (
     <>
+      {briefOpened ? <Brief visible={false} /> : null}
       <main className="safe-top mx-auto min-h-dvh w-full max-w-md px-4 pb-28">
         <ModeSwitch />
         <AnimatePresence mode="wait" initial={false}>
@@ -136,9 +153,10 @@ function Splash() {
   );
 }
 
-/** ?go=today|plan|insights|circle|quit|craving|money|expense|sort */
+/** ?go=today|plan|insights|circle|quit|craving|money|expense|sort|mstats|budget|brief */
 function openDeepLink(go: string) {
   const ui = useUI.getState();
+  if (go === 'brief') return ui.setMode('brief');
   const money = ['money', 'expense', 'sort', 'mstats', 'budget'].includes(go);
   ui.setMode(money ? 'money' : 'habits');
   const tab = ({ today: 'today', plan: 'plan', insights: 'insights', circle: 'circle', quit: 'quit', craving: 'quit', money: 'money', expense: 'money', sort: 'money', mstats: 'mstats', budget: 'budget' } as const)[go as 'today'];

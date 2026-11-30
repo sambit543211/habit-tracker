@@ -16,3 +16,6 @@ export const CLOUD_ENABLED = !import.meta.env.VITE_LOCAL_ONLY && Boolean(SUPABAS
 /** The app's name — change it here (and in index.html, public/manifest.webmanifest, public/sw.js). */
 export const APP_NAME = 'Sky';
 export const APP_TAGLINE = 'Your personal agent for habits, plans and the people who keep you going.';
+
+/** Daily brief (Morning Edition), shown live inside the Brief tab — whatever ships there shows up here. */
+export const BRIEF_URL: string = import.meta.env.VITE_BRIEF_URL || 'https://curious-silk.vercel.app/';
