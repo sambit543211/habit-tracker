@@ -156,6 +156,8 @@ export function tidyPlan(text: string) {
 export interface SpendCategory {
   id: string;
   name: string;
+  /** Your own words for it ("mom, amma, home money") */
+  words?: string[];
 }
 export interface ParsedSpend {
   amount: number;
@@ -167,21 +169,27 @@ export interface ParsedSpend {
 }
 
 /** Words that point to the default categories (ids from src/lib/money.ts). */
-const SPEND_WORDS: Record<string, string[]> = {
-  rent: ['rent', 'landlord', 'house owner', 'pg'],
-  groceries: ['grocery', 'groceries', 'vegetables', 'veggies', 'sabzi', 'fruits', 'milk', 'blinkit', 'zepto', 'bigbasket', 'instamart', 'dmart', 'kirana', 'eggs', 'bread'],
-  eating: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'chai', 'tea', 'coffee', 'restaurant', 'swiggy', 'zomato', 'eating out', 'cafe', 'pizza', 'biryani'],
-  transport: ['auto', 'cab', 'uber', 'ola', 'rapido', 'taxi', 'metro', 'bus', 'train', 'petrol', 'diesel', 'fuel', 'parking', 'toll', 'transport'],
-  bills: ['bill', 'bills', 'electricity', 'wifi', 'internet', 'recharge', 'mobile', 'gas', 'water bill', 'broadband', 'utilities', 'maintenance'],
-  medical: ['medicine', 'medicines', 'doctor', 'pharmacy', 'chemist', 'hospital', 'medical', 'physio', 'tablets', 'test', 'clinic'],
-  shopping: ['shopping', 'clothes', 'shoes', 'amazon', 'flipkart', 'myntra', 'shirt', 'gift'],
-  subscriptions: ['subscription', 'netflix', 'spotify', 'prime', 'hotstar', 'youtube premium', 'icloud'],
-  drinks: ['beer', 'drinks', 'alcohol', 'wine', 'whisky', 'bar', 'pub'],
-  trips: ['trip', 'hotel', 'flight', 'travel', 'holiday', 'airbnb'],
-  entertainment: ['movie', 'movies', 'cinema', 'concert', 'game', 'games', 'show'],
-  grooming: ['haircut', 'salon', 'grooming', 'barber', 'spa', 'shave'],
-  laundry: ['laundry', 'ironing', 'dry clean', 'dhobi'],
-  investments: ['sip', 'mutual fund', 'stocks', 'investment', 'invest', 'fd'],
+export const SPEND_WORDS: Record<string, string[]> = {
+  rent: ['rent', 'landlord', 'house owner', 'house rent', 'pg', 'hostel', 'flat', 'deposit', 'brokerage', 'society'],
+  groceries: ['grocery', 'groceries', 'vegetables', 'veggies', 'sabzi', 'fruits', 'milk', 'curd', 'blinkit', 'zepto', 'bigbasket', 'instamart', 'dmart', 'kirana', 'eggs', 'bread', 'rice', 'atta', 'dal', 'oil', 'ration', 'supermarket', 'jiomart', 'swiggy instamart'],
+  eating: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'chai', 'tea', 'coffee', 'restaurant', 'swiggy', 'zomato', 'eating out', 'cafe', 'pizza', 'biryani', 'burger', 'dosa', 'momos', 'starbucks', 'canteen', 'tiffin', 'dhaba', 'juice', 'ice cream', 'dessert', 'party'],
+  transport: ['auto', 'cab', 'uber', 'ola', 'rapido', 'taxi', 'metro', 'bus', 'train', 'local', 'petrol', 'diesel', 'fuel', 'cng', 'parking', 'toll', 'fastag', 'transport', 'bike service', 'car service', 'mmrda', 'best bus'],
+  bills: ['bill', 'bills', 'electricity', 'light bill', 'wifi', 'internet', 'recharge', 'mobile', 'phone bill', 'gas', 'cylinder', 'water bill', 'broadband', 'utilities', 'maintenance', 'airtel', 'jio', 'vi', 'dth', 'tata play'],
+  medical: ['medicine', 'medicines', 'doctor', 'pharmacy', 'chemist', 'hospital', 'medical', 'physio', 'physiotherapy', 'tablets', 'test', 'lab', 'clinic', 'dentist', 'checkup', 'apollo', 'pharmeasy', '1mg', 'netmeds', 'scan', 'blood test'],
+  shopping: ['shopping', 'clothes', 'shoes', 'amazon', 'flipkart', 'myntra', 'ajio', 'meesho', 'nykaa', 'shirt', 'jeans', 'dress', 'mall', 'electronics', 'gadget', 'headphones', 'decathlon'],
+  subscriptions: ['subscription', 'netflix', 'spotify', 'prime', 'hotstar', 'youtube premium', 'icloud', 'google one', 'chatgpt', 'apple music', 'membership', 'renewal'],
+  drinks: ['beer', 'drinks', 'alcohol', 'wine', 'whisky', 'whiskey', 'vodka', 'rum', 'bar', 'pub', 'liquor', 'daru', 'cocktail'],
+  trips: ['trip', 'hotel', 'flight', 'travel', 'holiday', 'vacation', 'airbnb', 'experience', 'outing', 'tour', 'makemytrip', 'goibibo', 'irctc', 'resort', 'trek', 'concert ticket'],
+  entertainment: ['movie', 'movies', 'cinema', 'pvr', 'inox', 'bookmyshow', 'concert', 'game', 'games', 'gaming', 'show', 'event', 'bowling', 'club'],
+  grooming: ['haircut', 'hair cut', 'salon', 'grooming', 'barber', 'spa', 'shave', 'beard', 'facial', 'massage', 'parlour', 'skincare'],
+  laundry: ['laundry', 'ironing', 'iron', 'dry clean', 'dry cleaning', 'dhobi', 'press', 'washing'],
+  investments: ['sip', 'mutual fund', 'stocks', 'shares', 'investment', 'invest', 'fd', 'rd', 'ppf', 'nps', 'gold', 'zerodha', 'groww'],
+  family: ['mom', 'mother', 'mummy', 'mum', 'maa', 'amma', 'aai', 'family', 'parents', 'papa', 'dad', 'father', 'home money', 'sent home', 'sister', 'brother'],
+  fitness: ['gym', 'gym fee', 'gym fees', 'yoga', 'fitness', 'protein', 'whey', 'supplements', 'cult', 'cultfit', 'trainer', 'swimming', 'sports'],
+  household: ['maid', 'cook', 'bai', 'cleaning', 'house help', 'househelp', 'repair', 'plumber', 'electrician', 'carpenter', 'furniture', 'utensils', 'home items', 'urban company', 'pest control', 'detergent'],
+  education: ['course', 'class', 'classes', 'tuition', 'fees', 'books', 'book', 'exam', 'udemy', 'coursera', 'college', 'school', 'stationery', 'workshop'],
+  gifts: ['gift', 'gifts', 'present', 'donation', 'donate', 'charity', 'temple', 'church', 'mosque', 'birthday gift', 'wedding gift', 'shagun'],
+  emi: ['emi', 'loan', 'insurance', 'premium', 'credit card bill', 'card bill', 'lic', 'policy', 'interest'],
 };
 /** Shop / app names: always worth keeping as the note, even though they also pick the category. */
 const SHOPS = new Set(['blinkit', 'zepto', 'bigbasket', 'instamart', 'dmart', 'swiggy', 'zomato', 'uber', 'ola', 'rapido', 'amazon', 'flipkart', 'myntra', 'netflix', 'spotify', 'prime', 'hotstar', 'airbnb', 'icloud']);
@@ -199,6 +207,8 @@ const has = (text: string, w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()
 export function guessCategory(text: string, categories: SpendCategory[], merchants: Record<string, string> = {}) {
   const t = text.toLowerCase();
   for (const [shop, id] of Object.entries(merchants)) if (shop && has(t, shop) && categories.some((c) => c.id === id)) return id;
+  // Words you gave a category yourself win over everything built in.
+  for (const c of categories) if (c.words?.some((w) => w.trim() && has(t, w.trim().toLowerCase()))) return c.id;
   for (const c of categories) if (has(t, c.name.toLowerCase()) || has(t, c.name.toLowerCase().split(/[ /&]/)[0])) return c.id;
   // Any word of a category name, loosely: "experience" → "Trips & Experiences", "util" → "Bills/Utilities", "subscription" → "Subscriptions".
   const words = t.split(/[^a-z]+/).filter((w) => w.length >= 4);

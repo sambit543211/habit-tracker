@@ -235,6 +235,8 @@ export interface MoneyCategory {
   emoji: string;
   /** Monthly budget in rupees (optional) */
   budget?: number;
+  /** Your own words for it, for Siri and typing ("mom, amma, home money") */
+  words?: string[];
 }
 
 export interface MoneySettings {
@@ -246,6 +248,8 @@ export interface MoneySettings {
   budget?: number;
   /** One-tap expenses you add often (rent, maid, auto) */
   favorites?: FavoriteExpense[];
+  /** Built-in categories you removed (so they don't come back) */
+  hidden?: string[];
 }
 
 export interface FavoriteExpense {

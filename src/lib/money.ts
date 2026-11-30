@@ -16,6 +16,12 @@ export const DEFAULT_CATEGORIES: MoneyCategory[] = [
   { id: 'grooming', name: 'Grooming', emoji: '💈' },
   { id: 'laundry', name: 'Laundry', emoji: '🧺' },
   { id: 'investments', name: 'Investments', emoji: '📈' },
+  { id: 'family', name: "Mom's Expense", emoji: '💝' },
+  { id: 'fitness', name: 'Fitness', emoji: '🏋️' },
+  { id: 'household', name: 'Household', emoji: '🧹' },
+  { id: 'education', name: 'Education', emoji: '📚' },
+  { id: 'gifts', name: 'Gifts & Donations', emoji: '🎁' },
+  { id: 'emi', name: 'EMI & Insurance', emoji: '🏦' },
   { id: 'other', name: 'Other', emoji: '❓' },
 ];
 
@@ -23,8 +29,18 @@ export const DEFAULT_MODES = ['UPI', 'Cash', 'Card', 'Amazon Pay'];
 
 export const DEFAULT_MONEY: MoneySettings = { categories: DEFAULT_CATEGORIES, modes: DEFAULT_MODES, merchants: {} };
 
+/** Your categories, plus any built-in ones added since you saved yours (unless you removed them). "Other" stays last. */
+export function withDefaults(saved: MoneyCategory[] | undefined, hidden: string[] = []): MoneyCategory[] {
+  if (!saved?.length) return DEFAULT_CATEGORIES.filter((c) => !hidden.includes(c.id));
+  const have = new Set(saved.map((c) => c.id));
+  const add = DEFAULT_CATEGORIES.filter((c) => !have.has(c.id) && !hidden.includes(c.id));
+  const other = saved.filter((c) => c.id === 'other');
+  return [...saved.filter((c) => c.id !== 'other'), ...add.filter((c) => c.id !== 'other'), ...other, ...add.filter((c) => c.id === 'other')];
+}
+
 export const moneyOf = (m?: MoneySettings): MoneySettings => ({
-  categories: m?.categories?.length ? m.categories : DEFAULT_CATEGORIES,
+  categories: withDefaults(m?.categories, m?.hidden),
+  hidden: m?.hidden,
   modes: m?.modes?.length ? m.modes : DEFAULT_MODES,
   merchants: m?.merchants ?? {},
   budget: m?.budget,

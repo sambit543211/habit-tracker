@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectIntent, sortAnswer, waterAmount } from './intent';
+import { detectIntent, parseSpends, sortAnswer, waterAmount } from './intent';
 
 const habits = [
   { id: '1', name: 'Daily Curiosity' },
@@ -81,5 +81,27 @@ describe('category words, loosely', () => {
     expect(sortAnswer('🎬 Entertainment', cats)).toEqual({ kind: 'category', id: 'entertainment' });
     expect(sortAnswer('✅ Yes, same payment', cats)).toEqual({ kind: 'same' });
     expect(sortAnswer("❌ Don't count", cats)).toEqual({ kind: 'drop' });
+  });
+});
+
+describe('more categories and your own words', () => {
+  const cats = [
+    { id: 'family', name: "Mom's Expense" },
+    { id: 'fitness', name: 'Fitness' },
+    { id: 'household', name: 'Household' },
+    { id: 'emi', name: 'EMI & Insurance' },
+    { id: 'transport', name: 'Transport & Fuel' },
+    { id: 'c-pets', name: 'Pets', words: ['vet', 'dog food'] },
+  ];
+  it('understands everyday words for the new ones', () => {
+    expect(parseSpends('5000 sent to mom', cats)[0].category).toBe('family');
+    expect(parseSpends('2000 gym fees', cats)[0].category).toBe('fitness');
+    expect(parseSpends('maid 3000', cats)[0].category).toBe('household');
+    expect(parseSpends('paid 4500 emi', cats)[0].category).toBe('emi');
+    expect(sortAnswer('amma', cats)).toEqual({ kind: 'category', id: 'family' });
+  });
+  it('uses the words you gave a category', () => {
+    expect(parseSpends('800 vet', cats)[0].category).toBe('c-pets');
+    expect(sortAnswer('dog food', cats)).toEqual({ kind: 'category', id: 'c-pets' });
   });
 });

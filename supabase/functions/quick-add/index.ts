@@ -66,7 +66,9 @@ const waterTarget = (name: string) => {
 const DEFAULT_CATS = [
   ['rent', 'Rent'], ['groceries', 'Groceries'], ['eating', 'Eating Out'], ['transport', 'Transport & Fuel'], ['bills', 'Bills/Utilities'],
   ['medical', 'Medical'], ['shopping', 'Shopping'], ['subscriptions', 'Subscriptions'], ['drinks', 'Drinks/Alcohol'], ['trips', 'Trips & Experiences'],
-  ['entertainment', 'Entertainment'], ['grooming', 'Grooming'], ['laundry', 'Laundry'], ['investments', 'Investments'], ['other', 'Other'],
+  ['entertainment', 'Entertainment'], ['grooming', 'Grooming'], ['laundry', 'Laundry'], ['investments', 'Investments'],
+  ['family', "Mom's Expense"], ['fitness', 'Fitness'], ['household', 'Household'], ['education', 'Education'], ['gifts', 'Gifts & Donations'],
+  ['emi', 'EMI & Insurance'], ['other', 'Other'],
 ].map(([id, name]) => ({ id, name }));
 
 const rupees = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -117,14 +119,22 @@ Deno.serve(async (req) => {
   const today = todayIn(profile.timezone || 'UTC');
 
   // ---------- Money ----------
-  type Money = { categories?: { id: string; name: string; emoji?: string }[]; merchants?: Record<string, string> } | null;
+  type Money = { categories?: { id: string; name: string; emoji?: string; words?: string[] }[]; merchants?: Record<string, string>; hidden?: string[] } | null;
   const money = (profile.money ?? null) as Money;
-  const categories = money?.categories?.length ? money.categories.map((c) => ({ id: c.id, name: c.name })) : DEFAULT_CATS;
+  // Your categories (with your own words), plus built-in ones added since — same rule as the app.
+  const hiddenCats = money?.hidden ?? [];
+  const saved = (money?.categories ?? []).map((c) => ({ id: c.id, name: c.name, words: c.words }));
+  const categories = [
+    ...saved.filter((c) => c.id !== 'other'),
+    ...DEFAULT_CATS.filter((d) => d.id !== 'other' && !saved.some((c) => c.id === d.id) && !hiddenCats.includes(d.id)),
+    ...(saved.find((c) => c.id === 'other') ? [saved.find((c) => c.id === 'other')!] : hiddenCats.includes('other') ? [] : [DEFAULT_CATS[DEFAULT_CATS.length - 1]]),
+  ];
   const merchants = money?.merchants ?? {};
   const catName = (id?: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
   const EMOJI: Record<string, string> = {
     rent: '🏠', groceries: '🥒', eating: '🍜', transport: '🚕', bills: '🧾', medical: '💊', shopping: '🛍️', subscriptions: '📺',
-    drinks: '🍺', trips: '🏝️', entertainment: '🎬', grooming: '💈', laundry: '🧺', investments: '📈', other: '❓',
+    drinks: '🍺', trips: '🏝️', entertainment: '🎬', grooming: '💈', laundry: '🧺', investments: '📈', family: '💝', fitness: '🏋️',
+    household: '🧹', education: '📚', gifts: '🎁', emi: '🏦', other: '❓',
   };
   const emojiOf = (id: string) => money?.categories?.find((c) => c.id === id)?.emoji || EMOJI[id] || '•';
   /** The question, then one tappable choice per line: special answers first, then your categories, most used first. */
