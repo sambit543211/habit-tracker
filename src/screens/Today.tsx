@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useUI } from '../store';
 import { dayStats, habitsOn, plansOn, streakFor } from '../lib/score';
 import { useData } from '../lib/useData';
-import { addDays, formatDay, weekday } from '../lib/date';
+import { addDays, CUTOFF_HOUR, formatDay, weekday } from '../lib/date';
 import { isEvening } from '../lib/useToday';
 import { AnimatedNumber, Ring } from '../components/Ring';
 import { HabitRows } from '../components/HabitRows';
@@ -35,6 +35,10 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   const todayHabits = habitsOn(data, today);
   const todayPlans = plansOn(data, today);
   const tomorrowCount = plansOn(data, addDays(today, 1)).length;
+  // Midnight to 2 am: the app's day hasn't ended, but the calendar has moved on. Plans you add now
+  // (for the new day) show here straight away; today's finished ones leave at 2 am.
+  const afterMidnight = hour < CUTOFF_HOUR;
+  const nextPlans = afterMidnight ? plansOn(data, addDays(today, 1)) : [];
 
   useCelebrations(stats.perfectHabits, stats.score === 1 && stats.pending === 0, today);
 
@@ -378,8 +382,16 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           />
           {todayPlans.length ? (
             <PlanRows plans={todayPlans} compact />
-          ) : (
+          ) : nextPlans.length ? null : (
             <SmartEmptyPlans today={today} onAdd={addPlan} />
+          )}
+          {nextPlans.length > 0 && (
+            <div className={todayPlans.length ? 'mt-3' : ''}>
+              <div className="mb-1.5 px-0.5 text-[12px] font-semibold text-plan">
+                Today · {formatDay(addDays(today, 1), { weekday: 'short' })} <span className="font-normal text-faint">{nextPlans.length}</span>
+              </div>
+              <PlanRows plans={nextPlans} compact />
+            </div>
           )}
         </section>
       </div>
