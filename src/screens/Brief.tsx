@@ -33,7 +33,8 @@ export function Brief({ visible }: { visible: boolean }) {
   return (
     <div className={`fixed inset-0 z-30 flex flex-col bg-bg ${visible ? '' : 'hidden'}`} aria-hidden={!visible}>
       <div className="safe-top mx-auto w-full max-w-md px-4">{visible && <ModeSwitch />}</div>
-      <div className="relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
+      {/* Runs to the bottom edge: Morning Edition keeps clear of the home bar itself. */}
+      <div className="relative min-h-0 flex-1">
         {!offline || loaded ? (
           <iframe
             key={attempt}
