@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore, useUI } from '../store';
 import { addDays, formatDay } from '../lib/date';
-import { clock } from '../lib/receipts';
 import { CAT_COLORS, byCategory, counted, dueRepeats, inr, merchantKey, monthBudget, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
 import { CategoryPicker, emojiFor } from '../components/CategoryPicker';
 import { SPEND_WORDS, parseBankSms } from '../lib/intent';
@@ -56,59 +55,240 @@ function Pace({ expenses, month, today }: { expenses: Expense[]; month: string; 
   );
 }
 
-// ---------- Daily ----------
 
-/** The month at a glance: what's left of your budget (with where "today" sits), or what you've spent so far. */
-function LeftCard({ expenses, month, today, budget }: { expenses: Expense[]; month: string; today: string; budget: number }) {
+/** Money Manager style: three numbers in one flat strip. */
+function SummaryBar({ expenses, month, today, budget }: { expenses: Expense[]; month: string; today: string; budget: number }) {
   const setTab = useUI((s) => s.setTab);
   const spent = sum(expenses.filter((e) => monthOf(e.day) === month));
-  const todaySpent = sum(expenses.filter((e) => e.day === today));
   const isNow = month === monthOf(today);
   const daysIn = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
-  const dayFrac = isNow ? Number(today.slice(8)) / daysIn : 1;
-  if (!budget)
-    return (
-      <section className="card px-4 py-4">
-        <div className="text-[13px] font-semibold tracking-wide text-muted uppercase">Spent in {monthLabel(month)}</div>
-        <div className="mt-1 text-[34px] leading-none font-bold tracking-[-0.02em] tabular">{inr(spent)}</div>
-        <Pace expenses={expenses} month={month} today={today} />
-        <div className="mt-2 flex items-center justify-between text-[13px]">
-          {isNow ? <span className="text-faint">Today {inr(todaySpent)}</span> : <span />}
-          <button onClick={() => setTab('budget')} className="font-medium text-plan">
-            Set a monthly budget →
-          </button>
-        </div>
-      </section>
-    );
+  const daysSoFar = isNow ? Number(today.slice(8)) : daysIn;
   const left = Math.round((budget - spent) * 100) / 100;
-  const used = spent / budget;
-  const ahead = isNow && used > dayFrac + 0.05;
-  const color = left < 0 ? 'var(--miss)' : ahead ? 'var(--part)' : 'var(--habit)';
+  const used = budget ? spent / budget : 0;
+  const ahead = isNow && budget > 0 && used > daysSoFar / daysIn + 0.05;
+  const cols: [string, string, string | undefined, (() => void)?][] = budget
+    ? [
+        ['Spent', inr(spent), 'var(--miss)'],
+        ['Budget', inr(budget), 'var(--plan)', () => setTab('budget')],
+        [left < 0 ? 'Over' : 'Left', inr(Math.abs(left)), left < 0 ? 'var(--miss)' : ahead ? 'var(--part)' : 'var(--habit)'],
+      ]
+    : [
+        ['Spent', inr(spent), 'var(--miss)'],
+        [isNow ? 'Today' : 'Days', isNow ? inr(sum(expenses.filter((e) => e.day === today))) : String(daysIn), undefined],
+        ['Per day', inr(Math.round(spent / Math.max(1, daysSoFar))), undefined],
+      ];
   return (
-    <section className="card px-4 py-4">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[13px] font-semibold tracking-wide text-muted uppercase">{left < 0 ? 'Over budget' : `Left in ${monthLabel(month).split(' ')[0]}`}</span>
-        {isNow && <span className="text-[12.5px] text-faint">Today {inr(todaySpent)}</span>}
+    <section className="overflow-hidden rounded-2xl bg-surface">
+      <div className="grid grid-cols-3 divide-x divide-line py-2.5 text-center">
+        {cols.map(([label, value, color, onClick]) => (
+          <button key={label} onClick={onClick} disabled={!onClick} className="min-w-0 px-1 disabled:cursor-default">
+            <div className="text-[12px] text-muted">{label}</div>
+            <div className="truncate text-[16px] font-semibold tabular" style={{ color }}>
+              {value}
+            </div>
+          </button>
+        ))}
       </div>
-      <div className="mt-1 text-[34px] leading-none font-bold tracking-[-0.02em] tabular" style={{ color: left < 0 ? 'var(--miss)' : undefined }}>
-        {inr(Math.abs(left))}
-      </div>
-      {/* Bar: what you've used; the tick is where the month is today */}
-      <div className="relative mt-3 h-2.5 rounded-full bg-surface-2">
-        <motion.div className="h-full rounded-full" style={{ background: color }} initial={{ width: 0 }} animate={{ width: `${Math.min(100, used * 100)}%` }} />
-        {isNow && (
-          <span className="absolute -top-1 h-[18px] w-0.5 rounded-full bg-text/70" style={{ left: `${dayFrac * 100}%` }} aria-hidden>
-            <span className="absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-semibold text-muted">today</span>
-          </span>
-        )}
-      </div>
-      <p className="mt-2 text-[13px] text-muted tabular">
-        Spent {inr(spent)} of {inr(budget)}
-        {isNow && (left < 0 ? '' : ahead ? ' · spending faster than the month' : ' · on track')}
-      </p>
+      {budget > 0 && (
+        <div className="h-1 bg-surface-2">
+          <motion.div className="h-full" style={{ background: left < 0 ? 'var(--miss)' : ahead ? 'var(--part)' : 'var(--habit)' }} initial={{ width: 0 }} animate={{ width: `${Math.min(100, used * 100)}%` }} />
+        </div>
+      )}
     </section>
   );
 }
+
+type MoneyView = 'daily' | 'calendar' | 'monthly';
+/** Daily | Calendar | Monthly, underlined like Money Manager. */
+function ViewTabs({ view, setView }: { view: MoneyView; setView: (v: MoneyView) => void }) {
+  return (
+    <div className="flex border-b border-line" role="tablist" aria-label="View">
+      {(['daily', 'calendar', 'monthly'] as const).map((v) => (
+        <button
+          key={v}
+          role="tab"
+          aria-selected={view === v}
+          onClick={() => setView(v)}
+          className={`relative min-h-10 flex-1 text-[14px] font-medium capitalize ${view === v ? 'text-text' : 'text-muted'}`}
+        >
+          {v}
+          {view === v && <motion.span layoutId="money-view" className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-miss" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const WEEKDAY_TONE = (day: string) => {
+  const w = new Date(`${day}T12:00:00`).getDay();
+  return w === 0 ? 'bg-miss/15 text-miss' : w === 6 ? 'bg-sky-500/15 text-sky-500' : 'bg-surface-2 text-muted';
+};
+
+/** One day, Money Manager style: big date, weekday tag, total; then one flat line per spend. */
+function DayGroup({ day, list, today, cat, onOpen }: { day: string; list: Expense[]; today: string; cat: (id?: string) => MoneyCategory | undefined; onOpen: (id: string) => void }) {
+  return (
+    <section className="overflow-hidden rounded-2xl bg-surface">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+        <span className="text-[22px] leading-none font-bold tabular">{Number(day.slice(8))}</span>
+        <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${WEEKDAY_TONE(day)}`}>{formatDay(day, { weekday: 'short' })}</span>
+        {day === today && <span className="text-[12px] font-medium text-plan">Today</span>}
+        <span className="ml-auto text-[15px] font-semibold text-miss tabular">{inr(sum(list.filter((e) => !e.excluded)))}</span>
+      </div>
+      <ul className="divide-y divide-line">
+        {list.map((e) => {
+          const c = cat(e.category);
+          return (
+            <li key={e.id} className="list-none">
+              <button onClick={() => onOpen(e.id)} className={`flex min-h-12 w-full items-center gap-2 px-4 text-left ${e.excluded ? 'opacity-45' : ''}`}>
+                <span className="flex w-[7.2rem] shrink-0 items-center gap-1.5 text-[13px] text-muted">
+                  <span className="text-[16px]" aria-hidden>
+                    {c?.emoji ?? '❓'}
+                  </span>
+                  <span className="truncate">{c?.name ?? (e.category ? 'Other' : 'Not sorted')}</span>
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[14px]">
+                  {e.note ?? (e.payee ? niceName(e.payee) : '')}
+                  <span className="text-faint">
+                    {e.note ?? e.payee ? ' · ' : ''}
+                    {e.mode ?? ''}
+                    {e.source === 'sms' ? ' 📩' : e.source === 'voice' ? ' 🎙' : ''}
+                    {e.receipt ? ' 📎' : ''}
+                  </span>
+                </span>
+                <span className={`shrink-0 text-right text-[15px] font-semibold text-miss tabular ${e.excluded ? 'text-muted line-through' : ''}`}>{inr(e.amount)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** The month as a calendar: each day's total in its square; tap a day to see what went out. */
+function CalendarView({ expenses, month, today, cat, onOpen }: { expenses: Expense[]; month: string; today: string; cat: (id?: string) => MoneyCategory | undefined; onOpen: (id: string) => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const counting = expenses.filter((e) => monthOf(e.day) === month && e.category && !e.excluded);
+  const byDay = new Map<string, number>();
+  for (const e of counting) byDay.set(e.day, (byDay.get(e.day) ?? 0) + e.amount);
+  const first = new Date(`${month}-01T12:00:00`);
+  const lead = first.getDay(); // Sunday first, like the calendar on your phone
+  const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells = Math.ceil((lead + daysIn) / 7) * 7;
+  const short = (n: number) => (n >= 100000 ? `${(n / 100000).toFixed(1)}L` : n >= 10000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('en-IN'));
+  const sel = picked && monthOf(picked) === month ? picked : null;
+  const selList = sel ? expenses.filter((e) => e.day === sel && (e.category || e.excluded)).sort((a, b) => b.at - a.at) : [];
+  return (
+    <>
+      <section className="overflow-hidden rounded-2xl bg-surface">
+        <div className="grid grid-cols-7 border-b border-line py-1.5 text-center text-[11.5px] font-medium">
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
+            <span key={d} className={i === 0 ? 'text-miss' : i === 6 ? 'text-sky-500' : 'text-muted'}>
+              {d}
+            </span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-px bg-line">
+          {Array.from({ length: cells }, (_, i) => {
+            const n = i - lead + 1;
+            if (n < 1 || n > daysIn) return <span key={i} className="min-h-14 bg-surface" />;
+            const day = `${month}-${String(n).padStart(2, '0')}`;
+            const amt = byDay.get(day) ?? 0;
+            const w = i % 7;
+            return (
+              <button
+                key={i}
+                onClick={() => setPicked(sel === day ? null : day)}
+                aria-label={`${formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}: ${inr(amt)}`}
+                className={`flex min-h-14 flex-col justify-between p-1 text-left ${sel === day ? 'bg-plan/15' : 'bg-surface'} ${day > today ? 'opacity-40' : ''}`}
+              >
+                <span className={`text-[12px] tabular ${day === today ? 'grid size-5 place-items-center rounded-full bg-plan font-semibold text-white' : w === 0 ? 'text-miss' : w === 6 ? 'text-sky-500' : 'text-muted'}`}>{n}</span>
+                {amt > 0 && <span className="self-end text-[10.5px] font-semibold text-miss tabular">{short(amt)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      {sel ? (
+        selList.length ? (
+          <DayGroup day={sel} list={selList} today={today} cat={cat} onOpen={onOpen} />
+        ) : (
+          <p className="py-3 text-center text-[13.5px] text-muted">Nothing spent on {formatDay(sel, { weekday: 'short', day: 'numeric', month: 'short' })}.</p>
+        )
+      ) : (
+        <p className="text-center text-[12.5px] text-faint">Tap a day to see what went out.</p>
+      )}
+    </>
+  );
+}
+
+/** The year by month; the open month splits into weeks (Mon–Sun). */
+function MonthlyView({ expenses, month, setMonth, today }: { expenses: Expense[]; month: string; setMonth: (m: string) => void; today: string }) {
+  const year = month.slice(0, 4);
+  const counting = expenses.filter((e) => e.category && !e.excluded);
+  const last = year === today.slice(0, 4) ? Number(today.slice(5, 7)) : 12;
+  const months = Array.from({ length: last }, (_, i) => `${year}-${String(last - i).padStart(2, '0')}`);
+  const yearTotal = sum(counting.filter((e) => e.day.startsWith(year)));
+  const weeksOf = (m: string) => {
+    const daysIn = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+    const out: { from: string; to: string }[] = [];
+    let d = new Date(`${m}-01T12:00:00`);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // back to Monday
+    const end = `${m}-${String(daysIn).padStart(2, '0')}`;
+    while (d.toISOString().slice(0, 10) <= end) {
+      const from = d.toISOString().slice(0, 10);
+      const to = addDays(from, 6);
+      out.push({ from, to });
+      d = new Date(`${addDays(from, 7)}T12:00:00`);
+    }
+    return out.reverse();
+  };
+  const dm = (k: string) => `${k.slice(8)}/${k.slice(5, 7)}`;
+  return (
+    <section className="overflow-hidden rounded-2xl bg-surface">
+      <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+        <span className="text-[14px] font-semibold">{year}</span>
+        <span className="text-[14px] font-semibold text-miss tabular">{inr(yearTotal)}</span>
+      </div>
+      <ul className="divide-y divide-line">
+        {months.map((m) => {
+          const total = sum(counting.filter((e) => monthOf(e.day) === m));
+          const open = m === month;
+          return (
+            <li key={m} className="list-none">
+              <button onClick={() => setMonth(m)} className="flex min-h-14 w-full items-center px-4 text-left" aria-expanded={open}>
+                <span className="flex-1">
+                  <span className="block text-[15px] font-semibold">{monthLabel(m).split(' ')[0]}</span>
+                  <span className="block text-[12px] text-faint">{dm(`${m}-01`)} ~ {dm(`${m}-${new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()}`)}</span>
+                </span>
+                <span className={`text-[15px] font-semibold tabular ${total ? 'text-miss' : 'text-faint'}`}>{inr(total)}</span>
+              </button>
+              {open && (
+                <ul className="bg-surface-2/50">
+                  {weeksOf(m).filter(({ from }) => from <= today).map(({ from, to }) => {
+                    const wk = sum(counting.filter((e) => e.day >= from && e.day <= to && monthOf(e.day) === m));
+                    const now = today >= from && today <= to;
+                    return (
+                      <li key={from} className={`flex min-h-11 list-none items-center px-4 pl-8 text-[13.5px] ${now ? 'bg-miss/10' : ''}`}>
+                        <span className="flex-1 tabular">
+                          {dm(from)} ~ {dm(to)}
+                          {now && <span className="ml-2 text-[11.5px] font-semibold text-miss">this week</span>}
+                        </span>
+                        <span className={`font-medium tabular ${wk ? 'text-miss' : 'text-faint'}`}>{inr(wk)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// ---------- Daily ----------
 
 /** Missed an SMS? Copy it in Messages, tap here — Sky reads it like the automation would. */
 function PasteSms({ today }: { today: string }) {
@@ -145,6 +325,7 @@ export function MoneyDaily({ today }: { today: string }) {
   const openExpense = useUI((s) => s.openExpense);
   const [month, setMonth] = useState(monthOf(today));
   const [show, setShow] = useState<'all' | 'mine' | 'bank'>('all');
+  const [view, setView] = useState<MoneyView>('daily');
   // Monthly favourites (rent, subscriptions) add themselves once their day comes.
   useEffect(() => {
     const due = dueRepeats(money, expenses, today);
@@ -219,10 +400,11 @@ export function MoneyDaily({ today }: { today: string }) {
   return (
     <div className="flex flex-col gap-3">
       <MonthSwitch month={month} setMonth={setMonth} today={today} />
-<LeftCard expenses={counted(expenses)} month={month} today={today} budget={monthBudget(money)} />
+      <ViewTabs view={view} setView={setView} />
+      <SummaryBar expenses={counted(expenses)} month={month} today={today} budget={monthBudget(money)} />
 
       {/* Favourites: one tap adds today's entry */}
-      {month === monthOf(today) && (money.favorites?.length ?? 0) > 0 && (
+      {view === 'daily' && month === monthOf(today) && (money.favorites?.length ?? 0) > 0 && (
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 no-scrollbar" aria-label="Favourites">
           {money.favorites!.map((f) => {
             const c = cat(f.category);
@@ -247,7 +429,7 @@ export function MoneyDaily({ today }: { today: string }) {
       )}
 
       {/* To sort: one line per payment — amount, who, and one tap to file it */}
-      {toSort.length > 0 && (
+      {view === 'daily' && toSort.length > 0 && (
         <section className="card border-gold/40 px-4 pt-3 pb-1.5">
           <div className="flex items-baseline justify-between">
             <span className="text-[13px] font-semibold tracking-wide text-gold uppercase">To sort · {toSort.length}</span>
@@ -302,7 +484,7 @@ export function MoneyDaily({ today }: { today: string }) {
       />
 
       {/* Same payment logged twice? One compact row: what, and two small answers */}
-      {pairs.slice(0, 1).map(({ mine, bank }) => (
+      {(view === 'daily' ? pairs.slice(0, 1) : []).map(({ mine, bank }) => (
         <section key={`${mine.id}|${bank.id}`} className="card border-plan/40 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 leading-snug">
@@ -323,72 +505,44 @@ export function MoneyDaily({ today }: { today: string }) {
         </section>
       ))}
 
-      <div className="flex items-center justify-between gap-2">
-      <div className="flex gap-1 rounded-full bg-surface-2 p-0.5 self-start" role="radiogroup" aria-label="Show">
-        {(
-          [
-            ['all', 'All'],
-            ['mine', `✍️ ${counts.mine}`],
-            ['bank', `📩 ${counts.bank}`],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            role="radio"
-            aria-checked={show === k}
-            onClick={() => setShow(k)}
-            aria-label={k === 'all' ? 'All' : k === 'mine' ? `Logged by you: ${counts.mine}` : `From bank SMS: ${counts.bank}`}
-            className={`min-h-8 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap ${show === k ? 'bg-surface text-text shadow-sm' : 'text-muted'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-        <PasteSms today={today} />
-      </div>
+      {view === 'calendar' && <CalendarView expenses={expenses} month={month} today={today} cat={cat} onOpen={openExpense} />}
+      {view === 'monthly' && <MonthlyView expenses={expenses} month={month} setMonth={setMonth} today={today} />}
 
-      {days.length === 0 ? (
-        <div className="rounded-[20px] border border-dashed border-line-strong/50 px-5 py-8 text-center">
-          <div className="text-[15px] font-medium">No spends logged{month === monthOf(today) ? ' yet' : ''}</div>
-          <p className="mt-1 text-[13.5px] text-muted">Tap + or say “Hey Siri, Sky — 25 rupees groceries”.</p>
+      {view === 'daily' && (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex gap-1 rounded-full bg-surface-2 p-0.5" role="radiogroup" aria-label="Show">
+            {(
+              [
+                ['all', 'All'],
+                ['mine', `✍️ ${counts.mine}`],
+                ['bank', `📩 ${counts.bank}`],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={show === k}
+                onClick={() => setShow(k)}
+                aria-label={k === 'all' ? 'All' : k === 'mine' ? `Logged by you: ${counts.mine}` : `From bank SMS: ${counts.bank}`}
+                className={`min-h-8 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap ${show === k ? 'bg-surface text-text shadow-sm' : 'text-muted'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <PasteSms today={today} />
         </div>
-      ) : (
-        days.map(([day, list]) => (
-          <section key={day} className="card px-4 py-3">
-            <div className="flex items-baseline justify-between">
-              <span className="text-[15px] font-semibold">
-                {day === today ? 'Today' : formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}
-              </span>
-              <span className="text-[14px] font-semibold text-muted tabular">{inr(sum(list.filter((e) => !e.excluded)))}</span>
-            </div>
-            <ul className="mt-1 flex flex-col">
-              {list.map((e) => {
-                const c = cat(e.category);
-                return (
-                  <li key={e.id} className="list-none">
-                    <button onClick={() => openExpense(e.id)} className={`flex min-h-11 w-full items-center gap-2.5 text-left ${e.excluded ? 'opacity-45' : ''}`}>
-                      <span className="w-6 shrink-0 text-center text-[18px]" aria-hidden>
-                        {c?.emoji ?? '❓'}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[14.5px]">
-                        <span className="font-medium">{c?.name ?? (e.category ? 'Other' : 'Not sorted')}</span>
-                        {(e.note ?? e.payee) && <span className="text-faint"> · {e.note ?? e.payee}</span>}
-                      </span>
-                      <span className="shrink-0 text-[11.5px] text-faint tabular">
-                        {e.source === 'sms' ? '📩 ' : e.source === 'voice' ? '🎙 ' : ''}
-                        {e.receipt ? '📎 ' : ''}
-                        {clock(e.at)}
-                      </span>
-                      <span className={`w-[76px] shrink-0 text-right text-[15px] font-semibold tabular ${e.excluded ? 'line-through' : ''}`}>{inr(e.amount)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))
       )}
 
+      {view === 'daily' &&
+        (days.length === 0 ? (
+          <div className="rounded-[20px] border border-dashed border-line-strong/50 px-5 py-8 text-center">
+            <div className="text-[15px] font-medium">No spends logged{month === monthOf(today) ? ' yet' : ''}</div>
+            <p className="mt-1 text-[13.5px] text-muted">Tap + or say “Hey Siri, Sky — 25 rupees groceries”.</p>
+          </div>
+        ) : (
+          days.map(([day, list]) => <DayGroup key={day} day={day} list={list} today={today} cat={cat} onOpen={openExpense} />)
+        ))}
     </div>
   );
 }
@@ -502,7 +656,6 @@ export function MoneyStats({ today }: { today: string }) {
           </ul>
         </section>
       )}
-      <SpendCalendar expenses={expenses} month={month} today={today} />
     </div>
   );
 }
@@ -873,47 +1026,5 @@ function CategorySheet({
         </button>
       )}
     </Sheet>
-  );
-}
-
-
-/** The month as a calendar: how much went out each day (darker = more). */
-function SpendCalendar({ expenses, month, today }: { expenses: Expense[]; month: string; today: string }) {
-  const byDay = new Map<string, number>();
-  for (const e of expenses) if (monthOf(e.day) === month) byDay.set(e.day, (byDay.get(e.day) ?? 0) + e.amount);
-  const max = Math.max(1, ...byDay.values());
-  const first = new Date(`${month}-01T12:00:00`);
-  const lead = (first.getDay() + 6) % 7; // weeks start Monday
-  const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(Math.round(n)));
-  return (
-    <section className="card px-3 py-4">
-      <h2 className="px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">By day</h2>
-      <div className="mt-2 grid grid-cols-7 gap-1 text-center">
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-          <span key={i} className="text-[11px] text-faint">
-            {d}
-          </span>
-        ))}
-        {Array.from({ length: lead }, (_, i) => (
-          <span key={`l${i}`} />
-        ))}
-        {Array.from({ length: daysIn }, (_, i) => {
-          const day = `${month}-${String(i + 1).padStart(2, '0')}`;
-          const n = byDay.get(day) ?? 0;
-          const future = day > today;
-          return (
-            <div
-              key={day}
-              className={`flex aspect-square flex-col items-center justify-center rounded-lg ${day === today ? 'ring-1 ring-plan' : ''}`}
-              style={{ background: n ? `color-mix(in srgb, var(--plan) ${Math.round(12 + (n / max) * 60)}%, transparent)` : 'var(--surface-2)', opacity: future ? 0.35 : 1 }}
-            >
-              <span className="text-[11px] leading-none text-muted">{i + 1}</span>
-              {n > 0 && <span className="mt-0.5 text-[10.5px] leading-none font-semibold tabular">{short(n)}</span>}
-            </div>
-          );
-        })}
-      </div>
-    </section>
   );
 }
