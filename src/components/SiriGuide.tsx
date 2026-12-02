@@ -45,7 +45,22 @@ const Row = ({ k, v, hi }: { k: ReactNode; v: ReactNode; hi?: boolean }) => (
 const B = ({ children }: { children: ReactNode }) => <b className="font-semibold text-text">{children}</b>;
 
 /** Full-screen, one step at a time, with Copy buttons for every value you need to type. */
-export function SiriGuide({ open, onClose, siriKey, onMakeKey, busy }: { open: boolean; onClose: () => void; siriKey: string | null; onMakeKey: () => void; busy: boolean }) {
+export function SiriGuide({ open, onClose, siriKey, hasKey, onMakeKey, busy }: { open: boolean; onClose: () => void; siriKey: string | null; hasKey: boolean; onMakeKey: () => void; busy: boolean }) {
+  // Replacing the key stops every shortcut that uses the old one, so it takes a second, deliberate tap.
+  const [confirmNew, setConfirmNew] = useState(false);
+  const newKey = (
+    <button
+      disabled={busy}
+      onClick={() => {
+        if (!confirmNew) return setConfirmNew(true);
+        setConfirmNew(false);
+        onMakeKey();
+      }}
+      className={`mt-3 min-h-11 w-full rounded-2xl text-[14px] font-semibold disabled:opacity-50 ${confirmNew ? 'bg-miss/15 text-miss' : 'text-muted'}`}
+    >
+      {busy ? 'Creating…' : confirmNew ? 'Tap again: your Siri and SMS shortcuts stop until you paste the new key' : 'Make a new key instead'}
+    </button>
+  );
   const [i, setI] = useState(0);
   const showToast = useUI((s) => s.showToast);
   const copy = async (text: string, what: string) => {
@@ -68,9 +83,17 @@ export function SiriGuide({ open, onClose, siriKey, onMakeKey, busy }: { open: b
       title: 'Your private Siri key',
       body: siriKey ? (
         <>
-          <p>This key lets Siri add things to <B>your</B> {APP_NAME}. Copy it now — you’ll paste it in step 6. It’s only shown while this guide is open.</p>
+          <p>This key lets Siri and the SMS automation add things to <B>your</B> {APP_NAME}. Copy it and paste it in step 6 (and in the SMS shortcut). You can come back and copy it anytime.</p>
           <CopyBtn text={siriKey} what="Key" />
           <p className="mt-3 text-[12.5px] text-faint">Treat it like a password. Don’t share screenshots of it.</p>
+          {newKey}
+        </>
+      ) : hasKey ? (
+        <>
+          <p>
+            You already have a key — your shortcuts use it. Keep it. Make a new one only if you’ve lost it; then paste the new key into <B>every</B> {APP_NAME} shortcut (Siri and SMS).
+          </p>
+          {newKey}
         </>
       ) : (
         <>
@@ -78,7 +101,6 @@ export function SiriGuide({ open, onClose, siriKey, onMakeKey, busy }: { open: b
           <button disabled={busy} onClick={onMakeKey} className="mt-4 min-h-12 w-full rounded-2xl bg-plan text-[15px] font-semibold text-white disabled:opacity-50">
             {busy ? 'Creating…' : 'Create my key'}
           </button>
-          <p className="mt-3 text-[12.5px] text-faint">Making a new key turns off any old one.</p>
         </>
       ),
     },
