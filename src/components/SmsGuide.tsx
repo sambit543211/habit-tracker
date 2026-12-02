@@ -97,7 +97,7 @@ export function SmsGuide({ open, onClose }: { open: boolean; onClose: () => void
       </ol>
 
       <p className="mt-6 text-[13.5px] text-muted">
-        Missed one? iPhone sometimes skips an automation. Copy the SMS in Messages and tap <B>📋 Paste SMS</B> on Daily.
+        Missed one? iPhone sometimes skips an automation. Copy the SMS in Messages and tap <B>📋 Paste SMS</B> on Spends.
       </p>
 
       <p className="mt-4 rounded-2xl bg-surface-2 px-3 py-2.5 text-[12.5px] text-faint">

@@ -275,6 +275,78 @@ export function PlanEditor() {
           </div>
         )}
 
+        {/* Optional details */}
+        <button
+          type="button"
+          onClick={() => setDetails((v) => !v)}
+          aria-expanded={details}
+          className="mt-3 flex min-h-12 w-full items-center justify-between rounded-2xl border border-line px-4 text-left"
+        >
+          <span>
+            <span className="block text-[14.5px] font-semibold">{details ? 'Details' : 'Add details'}</span>
+            <span className="block text-[12.5px] text-muted">{detailSummary || (timed ? 'Repeat, note' : 'Reminder, repeat, note')}</span>
+          </span>
+          <motion.span animate={{ rotate: details ? 90 : 0 }} className="text-[18px] text-muted" aria-hidden>
+            ›
+          </motion.span>
+        </button>
+
+        <AnimatePresence initial={false}>
+          {details && (
+            <motion.div
+              key="details"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22 }}
+              className="overflow-hidden"
+            >
+              {!timed && (
+                <div>
+                  <label className="mt-3 block text-[13px] font-medium text-muted">Remind me at</label>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                    <input type="time" value={remindAt} onChange={(e) => setRemindAt(e.target.value)} className={`${field} mt-0 tabular ${remindAt ? '' : 'text-transparent [&::-webkit-datetime-edit]:opacity-0'}`} aria-label="Reminder time" />
+                    {!remindAt && <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-[15px] text-faint">No reminder · tap to set</span>}
+                  </div>
+                    {remindAt && (
+                      <button type="button" onClick={() => setRemindAt('')} className="min-h-12 shrink-0 rounded-2xl bg-surface-2 px-4 text-[14px] text-muted">
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <label className="mt-4 block text-[13px] font-medium text-muted">Repeat</label>
+              <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Repeat on">
+                {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                  const on = repeat.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d]}
+                      onClick={() => setRepeat((r) => (on ? r.filter((x) => x !== d) : [...r, d]))}
+                      className={`size-10 rounded-full border text-[13px] font-semibold ${on ? 'border-plan bg-plan text-white' : 'border-line bg-surface-2 text-muted'}`}
+                    >
+                      {'SMTWTFS'[d]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[12.5px] text-faint">
+                {repeat.length ? `Comes back every ${repeatLabel(repeat).toLowerCase() === 'daily' ? 'day' : repeatLabel(repeat)} with the same time and reminder.` : 'Off — tap days to repeat this plan.'}
+              </p>
+
+              <label className="mt-4 block text-[13px] font-medium text-muted">Note</label>
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything to remember…" className={`${field} resize-none`} />
+
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <motion.button
           type="submit"
           whileTap={{ scale: 0.98 }}
@@ -284,85 +356,6 @@ export function PlanEditor() {
           {isNew ? `Add to ${addLabel(typedDay ?? day)}` : 'Save'}
         </motion.button>
       </form>
-
-      {/* Optional details */}
-      <button
-        type="button"
-        onClick={() => setDetails((v) => !v)}
-        aria-expanded={details}
-        className="mt-3 flex min-h-12 w-full items-center justify-between rounded-2xl border border-line px-4 text-left"
-      >
-        <span>
-          <span className="block text-[14.5px] font-semibold">{details ? 'Details' : 'Add details'}</span>
-          <span className="block text-[12.5px] text-muted">{detailSummary || (timed ? 'Repeat, note' : 'Reminder, repeat, note')}</span>
-        </span>
-        <motion.span animate={{ rotate: details ? 90 : 0 }} className="text-[18px] text-muted" aria-hidden>
-          ›
-        </motion.span>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {details && (
-          <motion.div
-            key="details"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.22 }}
-            className="overflow-hidden"
-          >
-            {!timed && (
-              <div>
-                <label className="mt-3 block text-[13px] font-medium text-muted">Remind me at</label>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <input type="time" value={remindAt} onChange={(e) => setRemindAt(e.target.value)} className={`${field} mt-0 tabular`} aria-label="Reminder time" />
-                  {remindAt && (
-                    <button type="button" onClick={() => setRemindAt('')} className="min-h-12 shrink-0 rounded-2xl bg-surface-2 px-4 text-[14px] text-muted">
-                      Clear
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <label className="mt-4 block text-[13px] font-medium text-muted">Repeat</label>
-            <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Repeat on">
-              {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-                const on = repeat.includes(d);
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d]}
-                    onClick={() => setRepeat((r) => (on ? r.filter((x) => x !== d) : [...r, d]))}
-                    className={`size-10 rounded-full border text-[13px] font-semibold ${on ? 'border-plan bg-plan text-white' : 'border-line bg-surface-2 text-muted'}`}
-                  >
-                    {'SMTWTFS'[d]}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1.5 text-[12.5px] text-faint">
-              {repeat.length ? `Comes back every ${repeatLabel(repeat).toLowerCase() === 'daily' ? 'day' : repeatLabel(repeat)} with the same time and reminder.` : 'Off — tap days to repeat this plan.'}
-            </p>
-
-            <label className="mt-4 block text-[13px] font-medium text-muted">Note</label>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything to remember…" className={`${field} resize-none`} />
-
-            {!isNew || title.trim() ? (
-              <button
-                type="button"
-                onClick={save}
-                disabled={!title.trim()}
-                className="mt-4 min-h-12 w-full rounded-2xl bg-surface-2 text-[15px] font-semibold disabled:opacity-30"
-              >
-                {isNew ? 'Add with these details' : 'Save'}
-              </button>
-            ) : null}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {existing && (
         <button

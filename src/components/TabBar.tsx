@@ -16,7 +16,7 @@ export function TabBar({ planBadge }: { planBadge?: boolean }) {
   const unsynced = useSync((s) => !!s.session && (s.pending > 0 || s.status === 'offline' || s.status === 'error'));
   type Tab = Parameters<typeof setTab>[0];
   const moneyTabs: { id: Tab; label: string; Icon: typeof SunIcon }[] = [
-    { id: 'money', label: 'Daily', Icon: WalletIcon },
+    { id: 'money', label: 'Spends', Icon: WalletIcon },
     { id: 'mstats', label: 'Stats', Icon: PieIcon },
     { id: 'budget', label: 'Budget', Icon: GaugeIcon },
     { id: 'profile', label: 'Me', Icon: UserIcon },

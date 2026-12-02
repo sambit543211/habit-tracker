@@ -75,19 +75,11 @@ export function PartsSheet() {
         })}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button
-          onClick={() => set(all)}
-          disabled={done.length === all.length}
-          className="min-h-12 rounded-2xl bg-habit text-[15px] font-semibold text-black/80 disabled:opacity-40"
-        >
-          {all.length === 2 ? '✓ Both' : '✓ All of it'}
-        </button>
-        <button onClick={() => (done.length ? set([]) : close())} className="min-h-12 rounded-2xl bg-surface-2 text-[15px] font-semibold">
-          {done.length ? 'Clear' : 'Not yet'}
-        </button>
-      </div>
-      <p className="mt-3 text-center text-[12.5px] text-faint">Any part keeps your streak · swipe the row left if you didn't do it</p>
+      {/* Ticks save as you tap; ticking every part finishes it by itself. Done just closes. */}
+      <button onClick={close} className="mt-3 min-h-12 w-full rounded-2xl bg-habit text-[15px] font-semibold text-black/80">
+        Done
+      </button>
+      <p className="mt-3 text-center text-[12.5px] text-faint">Tap what you did · any part keeps your streak</p>
     </Sheet>
   );
 }
