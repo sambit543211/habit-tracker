@@ -256,7 +256,7 @@ export function ExpenseSheet({ today }: { today: string }) {
             <Switch on={count} onChange={setCount} label="Count this expense" />
           </Row>
           {!editing && (
-            <Row title="⭐ Favourite" sub="One tap to add it again from Daily">
+            <Row title="⭐ Favourite" sub="One tap to add it again from Spends">
               <Switch on={fav} onChange={setFav} label="Save as favourite" />
             </Row>
           )}

@@ -741,7 +741,7 @@ export function MoneyBudget({ today }: { today: string }) {
             )}
           </>
         ) : (
-          <p className="text-[13.5px] text-muted">Set one number for the month — Daily then shows what's left.</p>
+          <p className="text-[13.5px] text-muted">Set one number for the month — Spends then shows what's left.</p>
         )}
         <MonthlyBudget value={money.budget} sumOfCategories={budgeted.reduce((n, c) => n + (c.budget ?? 0), 0)} onChange={(budget) => setMoney({ budget })} />
       </section>
