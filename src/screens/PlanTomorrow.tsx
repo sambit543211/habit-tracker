@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useStore, useUI } from '../store';
 import { useData } from '../lib/useData';
 import { habitsOn, planCapacity, plansOn } from '../lib/score';
-import { addDays, formatDay } from '../lib/date';
+import { addDays, CUTOFF_HOUR, formatDay } from '../lib/date';
 import { isEvening } from '../lib/useToday';
 import { PlanRows } from '../components/PlanRows';
 import { DayCalendar } from '../components/DayCalendar';
@@ -57,7 +57,8 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
             <button key={w} onClick={() => setWhich(w)} className={`relative min-h-11 rounded-xl text-[14px] font-medium ${which === w ? 'text-text' : 'text-muted'}`}>
               {which === w && <motion.span layoutId="plan-day" className="absolute inset-0 rounded-xl bg-surface shadow-sm" />}
               <span className="relative">
-                {w === 'today' ? 'Today' : 'Tomorrow'}
+                {/* 12–2 am: the day being closed is "Tonight"; the calendar's new day is "Today". */}
+                {hour < CUTOFF_HOUR ? (w === 'today' ? 'Tonight' : 'Today') : w === 'today' ? 'Today' : 'Tomorrow'}
                 <span className="ml-1.5 text-[12px] text-faint">{formatDay(w === 'today' ? today : tomorrow, { weekday: 'short', day: 'numeric' })}</span>
               </span>
             </button>
@@ -91,7 +92,7 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
           </ul>
         )}
         {musts.length > MUST_LIMIT && <p className="mt-2 px-1 text-[13px] text-miss">More than 3 must-dos dilutes focus. Demote one?</p>}
-        <QuickPlan day={day} label={which === 'today' ? 'today' : 'tomorrow'} onMore={() => editPlan({ day })} />
+        <QuickPlan day={day} label={hour < CUTOFF_HOUR ? (which === 'today' ? 'tonight' : 'today') : which === 'today' ? 'today' : 'tomorrow'} onMore={() => editPlan({ day })} />
       </section>
 
       <section>

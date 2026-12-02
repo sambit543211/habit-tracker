@@ -28,16 +28,16 @@ const addDays = (key: string, n: number) => {
 };
 
 /** Today's habit day in the person's time zone (the day ends at 2 am). */
-function todayIn(tz: string) {
+function todayIn(tz: string, cutoff = CUTOFF_HOUR) {
   let parts: Intl.DateTimeFormatPart[];
   try {
     parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   } catch {
-    return todayIn('UTC');
+    return todayIn('UTC', cutoff);
   }
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
   const date = `${get('year')}-${get('month')}-${get('day')}`;
-  return Number(get('hour')) < CUTOFF_HOUR ? addDays(date, -1) : date;
+  return Number(get('hour')) < cutoff ? addDays(date, -1) : date;
 }
 
 /** "19:30" + 60 → "20:30" */
@@ -117,6 +117,8 @@ Deno.serve(async (req) => {
   if (!text) return say("I didn't catch that. Try: Gym tomorrow at 7.");
   const user = profile.user_id as string;
   const today = todayIn(profile.timezone || 'UTC');
+  // Money follows the calendar (like the bank): a payment at 1 am belongs to the new day.
+  const calToday = todayIn(profile.timezone || 'UTC', 0);
 
   // ---------- Money ----------
   type Money = { categories?: { id: string; name: string; emoji?: string; words?: string[] }[]; merchants?: Record<string, string>; hidden?: string[] } | null;
@@ -166,7 +168,7 @@ Deno.serve(async (req) => {
     const ref = await sha256(text);
     const { data: seen } = await db.from('expenses').select('id').eq('user_id', user).eq('sms_ref', ref).maybeSingle();
     if (seen) return say('Already logged.');
-    const day = sms.date && sms.date <= today && sms.date >= addDays(today, -7) ? sms.date : today;
+    const day = sms.date && sms.date <= calToday && sms.date >= addDays(calToday, -7) ? sms.date : calToday;
     const to = sms.merchant ? ` to ${sms.merchant}` : '';
     // You may have logged it yourself already (Siri or the app): same amount, last 12 hours → ask, don't assume.
     const mine = (await recent(sms.amount)).find((r) => r.source !== 'sms' && !r.linked);
@@ -334,7 +336,7 @@ Deno.serve(async (req) => {
       const { error } = await db.from('expenses').insert({
         id: crypto.randomUUID(),
         user_id: user,
-        day: a.day === 'yesterday' ? addDays(today, -1) : today,
+        day: a.day === 'yesterday' ? addDays(calToday, -1) : calToday,
         amount: a.amount,
         category,
         mode: a.mode,
@@ -352,7 +354,8 @@ Deno.serve(async (req) => {
       await db.from('plans').update({ status: 'done' }).eq('user_id', user).eq('id', p.id);
       return `${p.title} marked done.`;
     }
-    const day = a.day === 'tomorrow' ? addDays(today, 1) : today;
+    // "Today"/"tomorrow" as people say them: at 1 am, "today" is the new calendar day (it shows in Sky straight away).
+    const day = a.day === 'tomorrow' ? addDays(calToday, 1) : calToday;
     const title = a.title.charAt(0).toUpperCase() + a.title.slice(1);
     const { error } = await db.from('plans').insert({
       id: crypto.randomUUID(),

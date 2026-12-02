@@ -169,12 +169,13 @@ export function ExpenseSheet({ today }: { today: string }) {
 
       {/* Details, one tap away */}
       <button onClick={() => setMore((v) => !v)} className="mt-2 flex w-full items-center gap-1.5 text-left text-[13px] text-muted">
-        <span className="rounded-full bg-surface-2 px-2.5 py-1">📅 {dayLabel}</span>
-        <span className="rounded-full bg-surface-2 px-2.5 py-1">{mode ?? 'Mode'}</span>
-        {note.trim() && <span className="truncate rounded-full bg-surface-2 px-2.5 py-1">📝 {note.trim()}</span>}
-        {receipt && <span className="rounded-full bg-surface-2 px-2.5 py-1">📎</span>}
-        {!count && <span className="rounded-full bg-surface-2 px-2.5 py-1">Not counted</span>}
-        <span className="ml-auto shrink-0 font-medium text-plan">{more ? 'Less' : 'More'}</span>
+        {/* The summary chips; hidden while the full controls are open below, so nothing shows twice */}
+        {!more && <span className="rounded-full bg-surface-2 px-2.5 py-1">📅 {dayLabel}</span>}
+        {!more && <span className="rounded-full bg-surface-2 px-2.5 py-1">{mode ?? 'Mode'}</span>}
+        {!more && note.trim() && <span className="truncate rounded-full bg-surface-2 px-2.5 py-1">📝 {note.trim()}</span>}
+        {!more && receipt && <span className="rounded-full bg-surface-2 px-2.5 py-1">📎</span>}
+        {!more && !count && <span className="rounded-full bg-surface-2 px-2.5 py-1">Not counted</span>}
+        <span className="ml-auto shrink-0 font-medium text-plan">{more ? 'Fewer details' : 'More'}</span>
       </button>
 
       {more && (

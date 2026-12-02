@@ -772,7 +772,7 @@ function ModesCard({ modes, onChange }: { modes: string[]; onChange: (m: string[
             setAdding('');
           }}
         >
-          <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="+ Add (e.g. HDFC card)" className="min-h-9 w-40 rounded-full bg-surface-2 px-3 text-[13.5px] outline-none placeholder:text-faint" />
+          <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="+ Add a mode" className="min-h-9 w-36 rounded-full bg-surface-2 px-3 text-[13.5px] outline-none placeholder:text-faint" />
         </form>
       </div>
     </section>
