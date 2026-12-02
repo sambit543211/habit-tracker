@@ -43,6 +43,11 @@ export default function App() {
   useEffect(() => {
     if (mode === 'brief') setBriefOpened(true);
   }, [mode]);
+  // Warm the brief up quietly once the app has settled, so tapping Brief is quick — without slowing the start.
+  useEffect(() => {
+    const t = setTimeout(() => setBriefOpened(true), 4000);
+    return () => clearTimeout(t);
+  }, []);
   // #quick → the one-screen Quick page (save it to the Home Screen as a second icon).
   const [quick, setQuick] = useState(() => location.hash === '#quick');
   useEffect(() => {
