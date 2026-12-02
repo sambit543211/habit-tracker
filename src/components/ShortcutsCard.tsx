@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSync } from '../sync';
 import { useUI } from '../store';
@@ -14,7 +14,25 @@ const sha256 = async (s: string) =>
 export function ShortcutsCard() {
   const session = useSync((s) => s.session);
   const showToast = useUI((s) => s.showToast);
-  const [key, setKey] = useState<string | null>(null);
+  // The key itself stays on this phone (the server only keeps a fingerprint of it), so you can copy it again anytime.
+  const [key, setKey] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('sky-siri-key');
+    } catch {
+      return null;
+    }
+  });
+  // Is there a key on the account already (maybe made on another phone)? Then making one replaces it.
+  const [hasKey, setHasKey] = useState(false);
+  useEffect(() => {
+    if (!supabase || !session) return;
+    void supabase
+      .from('profiles')
+      .select('shortcut_key_hash')
+      .eq('user_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => setHasKey(!!data?.shortcut_key_hash));
+  }, [session]);
   const [busy, setBusy] = useState(false);
   const [guide, setGuide] = useState(false);
   const [smsGuide, setSmsGuide] = useState(false);
@@ -36,7 +54,13 @@ export function ShortcutsCard() {
     const { error } = await supabase.from('profiles').update({ shortcut_key_hash: await sha256(k) }).eq('user_id', session.user.id);
     setBusy(false);
     if (error) return showToast("Couldn't create the key — try again", { tone: 'miss' });
+    try {
+      localStorage.setItem('sky-siri-key', k);
+    } catch {
+      /* private mode: still shown while the guide is open */
+    }
     setKey(k);
+    setHasKey(true);
   };
 
   return (
@@ -88,7 +112,7 @@ export function ShortcutsCard() {
         </button>
       </div>
       <SmsGuide open={smsGuide} onClose={() => setSmsGuide(false)} />
-      <SiriGuide open={guide} onClose={() => setGuide(false)} siriKey={key} onMakeKey={() => void makeKey()} busy={busy} />
+      <SiriGuide open={guide} onClose={() => setGuide(false)} siriKey={key} hasKey={hasKey} onMakeKey={() => void makeKey()} busy={busy} />
     </section>
   );
 }
