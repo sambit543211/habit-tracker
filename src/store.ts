@@ -562,7 +562,8 @@ export type Mode = 'habits' | 'money' | 'brief';
 const savedMode = (): Mode => {
   try {
     const m = localStorage.getItem('sky-mode');
-    return m === 'money' || m === 'brief' ? m : 'habits';
+    // Sky always opens on Habits or Money (whichever you used last) — those must be instant; Brief loads on its own.
+    return m === 'money' ? 'money' : 'habits';
   } catch {
     return 'habits';
   }
@@ -575,7 +576,7 @@ export const useUI = create<UI>()((set) => ({
   setCraving: (craving) => set({ craving }),
   setMode: (mode) => {
     try {
-      localStorage.setItem('sky-mode', mode);
+      if (mode !== 'brief') localStorage.setItem('sky-mode', mode);
     } catch {
       /* private mode */
     }

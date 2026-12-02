@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { SunIcon } from '../components/icons';
 import { BRIEF_URL } from '../config';
+import { useUI } from '../store';
 
 /**
  * Brief: your Morning Edition (news, markets, stocks, marketing…), live inside Sky.
@@ -46,32 +47,62 @@ export function Brief({ visible }: { visible: boolean }) {
   // the switch) and uses these exact numbers, instead of guessing.
   const header = useRef<HTMLDivElement>(null);
   const homeBar = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  // The phone only draws a page shown inside Sky down to the visible viewport, while Sky itself
+  // can draw to the very bottom. So the brief gets exactly the visible height, and Sky paints the
+  // rest (behind the home bar) in the brief's own bar colour: the bar reads as one piece.
+  const visibleH = () => Math.round(Math.min(window.innerHeight, window.visualViewport?.height ?? Infinity));
+  const [frameH, setFrameH] = useState(visibleH);
+  const [barColor, setBarColor] = useState<string | null>(null);
   const send = () => {
+    const h = visibleH();
+    setFrameH(h);
+    const full = layer.current?.getBoundingClientRect().height ?? h;
+    const strip = Math.max(0, full - h);
     const top = header.current?.getBoundingClientRect().bottom ?? 0;
-    const bottom = homeBar.current?.getBoundingClientRect().height ?? 0;
+    const home = homeBar.current?.getBoundingClientRect().height ?? 0;
+    // Room the brief's own bottom bar still needs above the home bar (none if Sky's strip covers it).
+    const bottom = Math.max(0, home - strip);
     if (top > 0) frame.current?.contentWindow?.postMessage({ type: 'sky:frame', top, bottom }, new URL(BRIEF_URL).origin);
   };
   useEffect(() => {
     if (!visible) return;
     const onMessage = (e: MessageEvent) => {
-      if (e.source === frame.current?.contentWindow && e.data?.type === 'sky:ready') send();
+      if (e.source !== frame.current?.contentWindow) return;
+      if (e.data?.type === 'sky:ready') {
+        if (typeof e.data.bar === 'string' && /^(rgba?|#|color)/.test(e.data.bar)) setBarColor(e.data.bar.slice(0, 60));
+        send();
+      }
     };
     window.addEventListener('message', onMessage);
+    const sizes = () => {
+      const full = Math.round(layer.current?.getBoundingClientRect().height ?? 0);
+      const f = frame.current?.getBoundingClientRect();
+      useUI.getState().showToast(
+        `📐 S${window.screen.height} W${window.innerHeight} V${Math.round(window.visualViewport?.height ?? 0)} P${full} B${Math.round(f?.height ?? 0)} H${Math.round(homeBar.current?.getBoundingClientRect().height ?? 0)}`,
+      );
+    };
+    window.addEventListener('sky:brief-sizes', sizes);
     window.addEventListener('resize', send);
+    window.visualViewport?.addEventListener('resize', send);
     const ro = header.current ? new ResizeObserver(send) : null;
     if (header.current) ro?.observe(header.current);
     send();
     return () => {
       window.removeEventListener('message', onMessage);
+      window.removeEventListener('sky:brief-sizes', sizes);
       window.removeEventListener('resize', send);
+      window.visualViewport?.removeEventListener('resize', send);
       ro?.disconnect();
     };
   }, [visible, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`fixed inset-x-0 top-0 z-30 bg-bg ${visible ? '' : 'hidden'}`} style={{ height: FULL_HEIGHT }} aria-hidden={!visible}>
+    <div ref={layer} className={`fixed inset-x-0 top-0 z-30 bg-bg ${visible ? '' : 'hidden'}`} style={{ height: FULL_HEIGHT }} aria-hidden={!visible}>
       <div ref={homeBar} className="pointer-events-none invisible absolute bottom-0 h-[env(safe-area-inset-bottom)] w-px" aria-hidden />
-      <div className="absolute inset-0">
+      {/* Behind the home bar: the brief's bar colour, so its section chips sit on one continuous bar */}
+      <div className="absolute inset-x-0 bottom-0" style={{ top: frameH, background: barColor ?? 'var(--surface)' }} aria-hidden />
+      <div className="absolute inset-x-0 top-0" style={{ height: frameH }}>
         {!offline || loaded ? (
           <iframe
             key={attempt}

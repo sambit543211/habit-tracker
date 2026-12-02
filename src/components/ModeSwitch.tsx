@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useUI } from '../store';
 import type { Mode } from '../store';
@@ -15,6 +16,7 @@ const MODES: { id: Mode; label: string; Icon: typeof SunIcon; bg: string; fg: st
 export function ModeSwitch() {
   const mode = useUI((s) => s.mode);
   const setMode = useUI((s) => s.setMode);
+  const taps = useRef<number[]>([]);
   return (
     <div className="pb-2">
       <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-surface-2 p-1" role="tablist" aria-label="Habits, Money or Brief">
@@ -26,6 +28,15 @@ export function ModeSwitch() {
               role="tab"
               aria-selected={on}
               onClick={() => {
+                // Hidden check: tap the open Brief tab 3 times quickly to see the screen sizes the phone reports.
+                if (on && id === 'brief') {
+                  const now = Date.now();
+                  taps.current = taps.current.filter((t) => now - t < 1200).concat(now);
+                  if (taps.current.length >= 3) {
+                    taps.current = [];
+                    window.dispatchEvent(new Event('sky:brief-sizes'));
+                  }
+                }
                 if (on) return;
                 haptic(8);
                 setMode(id);
