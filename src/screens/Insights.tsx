@@ -1,8 +1,8 @@
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { useData } from '../lib/useData';
-import { dayStats, reasonCounts, weekdayAverages } from '../lib/score';
-import { addDays, formatDay, fromKey, range, toKey, WEEKDAYS } from '../lib/date';
+import { dayStats, habitsOn, plansOn, reasonCounts, weekdayAverages } from '../lib/score';
+import { addDays, formatDay, fromKey, range, WEEKDAYS } from '../lib/date';
 import { REASONS } from '../lib/reasons';
 import { HabitHistorySheet } from '../components/HabitHistorySheet';
 import type { Habit } from '../types';
@@ -12,7 +12,6 @@ import { HabitGrid } from '../components/HabitGrid';
 import { RecapCard } from '../components/RecapCard';
 import { lastWeekRecap } from '../lib/game';
 
-const WEEKS = 15;
 
 export function Insights({ today }: { today: string }) {
   const data = useData();
@@ -21,6 +20,9 @@ export function Insights({ today }: { today: string }) {
 
   const [history, setHistory] = useState<Habit | null>(null);
   const [showMore, setShowMore] = useState(false);
+  const [view, setView] = useState<'overview' | 'calendar' | 'monthly'>('overview');
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const scoreOf = (d: string) => (startDay && d >= startDay && d <= today ? dayStats(data, d).score : null);
 
   // This week's finished days (Mon → yesterday) vs last week (Mon → Sun): comparing to your past self.
   // Today is excluded while it's still in progress — otherwise mornings always look like a dip.
@@ -41,10 +43,7 @@ export function Insights({ today }: { today: string }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="pt-2">
-        <div className="text-[13px] font-semibold tracking-[0.08em] text-muted uppercase">Your patterns</div>
-        <h1 className="text-[30px] leading-tight font-bold tracking-[-0.03em]">Insights</h1>
-      </header>
+      <h1 className="sr-only">Insights</h1>
 
       {(!startDay || startDay > addDays(today, -3)) && (
         <section className="card px-5 py-6 text-center">
@@ -58,6 +57,31 @@ export function Insights({ today }: { today: string }) {
         </section>
       )}
 
+      {/* Money Manager style: the month, three views, three numbers */}
+      <div className="flex items-center justify-between">
+        <button onClick={() => setMonth(shiftM(month, -1))} className="grid size-11 place-items-center rounded-full text-[22px] text-muted" aria-label="Previous month">
+          ‹
+        </button>
+        <span className="text-[16px] font-semibold">{formatDay(`${month}-01`, { month: 'short', year: 'numeric' })}</span>
+        <button onClick={() => setMonth(shiftM(month, 1))} disabled={month >= today.slice(0, 7)} className="grid size-11 place-items-center rounded-full text-[22px] text-muted disabled:opacity-20" aria-label="Next month">
+          ›
+        </button>
+      </div>
+      <div className="-mt-3 flex border-b border-line" role="tablist" aria-label="View">
+        {(['overview', 'calendar', 'monthly'] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`relative min-h-10 flex-1 text-[14px] font-medium capitalize ${view === v ? 'text-text' : 'text-muted'}`}>
+            {v}
+            {view === v && <motion.span layoutId="insights-view" className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-habit" />}
+          </button>
+        ))}
+      </div>
+      <MonthStrip data={data} month={month} today={today} startDay={startDay} />
+
+      {view === 'calendar' && <ScoreCalendar data={data} month={month} today={today} scoreOf={scoreOf} />}
+      {view === 'monthly' && <ScoreMonthly month={month} setMonth={setMonth} today={today} scoreOf={scoreOf} />}
+
+      {view === 'overview' && (
+        <>
       <WeekCompare thisWeek={thisWeek} lastWeek={lastWeek} />
 
       {/* Last week's recap matters at the start of a week; later it moves behind "More insights". */}
@@ -71,7 +95,7 @@ export function Insights({ today }: { today: string }) {
         aria-expanded={showMore}
         className="min-h-12 rounded-2xl border border-line bg-surface text-[14px] font-semibold text-muted"
       >
-        {showMore ? 'Hide details' : 'More insights — calendar, why you miss'}
+        {showMore ? 'Hide details' : 'More insights — why you miss'}
       </button>
       {showMore && (
         <>
@@ -81,8 +105,6 @@ export function Insights({ today }: { today: string }) {
             <span className="text-muted">{insight}</span>
           </motion.div>
         )}
-
-        <Heatmap today={today} score={(d) => (startDay && d >= startDay && d <= today ? dayStats(data, d).score : undefined)} />
 
         <Card title="Why you miss · last 30 days">
           {reasonTotal === 0 ? (
@@ -110,7 +132,217 @@ export function Insights({ today }: { today: string }) {
         </Card>
         </>
       )}
+        </>
+      )}
     </div>
+  );
+}
+
+const shiftM = (m: string, n: number) => {
+  const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+const daysOfMonth = (m: string) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+const scoreColor = (s: number) => (s >= 0.8 ? 'var(--habit)' : s >= 0.5 ? 'var(--part)' : 'var(--miss)');
+const pctText = (s: number | null | undefined) => (s === null || s === undefined ? '—' : `${Math.round(s * 100)}%`);
+
+type D = ReturnType<typeof useData>;
+const avg = (xs: (number | null)[]) => {
+  const v = xs.filter((x): x is number => x !== null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+
+/** Avg score · habits done · plans done for the month, in one flat strip. */
+function MonthStrip({ data, month, today, startDay }: { data: D; month: string; today: string; startDay?: string }) {
+  const days = range(`${month}-01`, `${month}-${String(daysOfMonth(month)).padStart(2, '0')}`).filter((d) => d <= today && (!startDay || d >= startDay));
+  const st = days.map((d) => dayStats(data, d));
+  const a = avg(st.map((x) => x.score));
+  const hd = st.reduce((n, x) => n + x.habitsDone, 0);
+  const pd = st.reduce((n, x) => n + x.plansDone, 0);
+  const pt = st.reduce((n, x) => n + x.plansTotal, 0);
+  const cols: [string, string, string | undefined][] = [
+    ['Avg score', pctText(a), a === null ? undefined : scoreColor(a)],
+    ['Habits done', String(hd), 'var(--habit)'],
+    ['Plans done', `${pd}/${pt}`, 'var(--plan)'],
+  ];
+  return (
+    <section className="grid grid-cols-3 divide-x divide-line overflow-hidden rounded-2xl bg-surface py-2.5 text-center">
+      {cols.map(([label, value, color]) => (
+        <div key={label} className="min-w-0 px-1">
+          <div className="text-[12px] text-muted">{label}</div>
+          <div className="truncate text-[16px] font-semibold tabular" style={{ color }}>
+            {value}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** The month as a calendar: each day's score in its square; tap a day to see what you did. */
+function ScoreCalendar({ data, month, today, scoreOf }: { data: D; month: string; today: string; scoreOf: (d: string) => number | null }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const first = fromKey(`${month}-01`);
+  const lead = first.getDay();
+  const n = daysOfMonth(month);
+  const cells = Math.ceil((lead + n) / 7) * 7;
+  const sel = picked && picked.startsWith(month) ? picked : null;
+  return (
+    <>
+      <section className="overflow-hidden rounded-2xl bg-surface">
+        <div className="grid grid-cols-7 border-b border-line py-1.5 text-center text-[11.5px] font-medium">
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
+            <span key={d} className={i === 0 ? 'text-miss' : i === 6 ? 'text-sky-500' : 'text-muted'}>
+              {d}
+            </span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-px bg-line">
+          {Array.from({ length: cells }, (_, i) => {
+            const dn = i - lead + 1;
+            if (dn < 1 || dn > n) return <span key={i} className="min-h-14 bg-surface" />;
+            const day = `${month}-${String(dn).padStart(2, '0')}`;
+            const sc = scoreOf(day);
+            const w = i % 7;
+            return (
+              <button
+                key={i}
+                onClick={() => setPicked(sel === day ? null : day)}
+                disabled={day > today}
+                aria-label={`${formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}: ${pctText(sc)}`}
+                className={`flex min-h-14 flex-col justify-between p-1 text-left ${sel === day ? 'bg-habit/15' : 'bg-surface'} ${day > today ? 'opacity-40' : ''}`}
+              >
+                <span className={`text-[12px] tabular ${day === today ? 'grid size-5 place-items-center rounded-full bg-habit font-semibold text-black/80' : w === 0 ? 'text-miss' : w === 6 ? 'text-sky-500' : 'text-muted'}`}>{dn}</span>
+                {sc !== null && (
+                  <span className="self-end text-[11px] font-semibold tabular" style={{ color: scoreColor(sc) }}>
+                    {Math.round(sc * 100)}%
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      {sel ? <DayDetail data={data} day={sel} today={today} score={scoreOf(sel)} /> : <p className="text-center text-[12.5px] text-faint">Tap a day to see what you did.</p>}
+    </>
+  );
+}
+
+/** One day, Money Manager style: big date, weekday tag, score; then one line per habit and plan. */
+function DayDetail({ data, day, today, score }: { data: D; day: string; today: string; score: number | null }) {
+  const log = data.logs[day] ?? {};
+  const habits = habitsOn(data, day);
+  const plans = plansOn(data, day);
+  const w = fromKey(day).getDay();
+  const mark = (s?: string, skip?: boolean) => (skip ? ['↷', 'text-muted'] : s === 'done' ? ['✓', 'text-habit'] : s === 'missed' ? ['✕', 'text-miss'] : ['·', 'text-faint']);
+  return (
+    <section className="overflow-hidden rounded-2xl bg-surface">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+        <span className="text-[22px] leading-none font-bold tabular">{Number(day.slice(8))}</span>
+        <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${w === 0 ? 'bg-miss/15 text-miss' : w === 6 ? 'bg-sky-500/15 text-sky-500' : 'bg-surface-2 text-muted'}`}>
+          {formatDay(day, { weekday: 'short' })}
+        </span>
+        {day === today && <span className="text-[12px] font-medium text-habit">Today</span>}
+        <span className="ml-auto text-[15px] font-semibold tabular" style={{ color: score === null ? undefined : scoreColor(score) }}>
+          {pctText(score)}
+        </span>
+      </div>
+      <ul className="divide-y divide-line">
+        {habits.map((h) => {
+          const l = log[h.id];
+          const [m, c] = mark(l?.status, l?.miss?.reason === 'skip');
+          return (
+            <li key={h.id} className="flex min-h-11 list-none items-center gap-2 px-4 text-[14px]">
+              <span className="w-16 shrink-0 text-[12px] text-habit">Habit</span>
+              <span className="min-w-0 flex-1 truncate">{h.name}</span>
+              <span className={`shrink-0 text-[15px] font-bold ${c}`}>{m}</span>
+            </li>
+          );
+        })}
+        {plans.map((p) => {
+          const [m, c] = mark(p.status === 'done' ? 'done' : p.status === 'missed' ? 'missed' : undefined);
+          return (
+            <li key={p.id} className="flex min-h-11 list-none items-center gap-2 px-4 text-[14px]">
+              <span className="w-16 shrink-0 text-[12px] text-plan">Plan</span>
+              <span className="min-w-0 flex-1 truncate">{p.title}</span>
+              <span className={`shrink-0 text-[15px] font-bold ${c}`}>{m}</span>
+            </li>
+          );
+        })}
+        {!habits.length && !plans.length && <li className="list-none px-4 py-3 text-[13.5px] text-muted">Nothing tracked that day.</li>}
+      </ul>
+    </section>
+  );
+}
+
+/** The year by month (average score); the open month splits into weeks. */
+function ScoreMonthly({ month, setMonth, today, scoreOf }: { month: string; setMonth: (m: string) => void; today: string; scoreOf: (d: string) => number | null }) {
+  const year = month.slice(0, 4);
+  const last = year === today.slice(0, 4) ? Number(today.slice(5, 7)) : 12;
+  const months = Array.from({ length: last }, (_, i) => `${year}-${String(last - i).padStart(2, '0')}`);
+  const dm = (k: string) => `${k.slice(8)}/${k.slice(5, 7)}`;
+  const monthAvg = (m: string) => avg(range(`${m}-01`, `${m}-${String(daysOfMonth(m)).padStart(2, '0')}`).map(scoreOf));
+  const yearAvg = avg(months.flatMap((m) => range(`${m}-01`, `${m}-${String(daysOfMonth(m)).padStart(2, '0')}`).map(scoreOf)));
+  const weeks = (m: string) => {
+    const out: string[] = [];
+    let mon = weekStart(`${m}-01`);
+    const end = `${m}-${String(daysOfMonth(m)).padStart(2, '0')}`;
+    while (mon <= end && mon <= today) {
+      out.push(mon);
+      mon = addDays(mon, 7);
+    }
+    return out.reverse();
+  };
+  return (
+    <section className="overflow-hidden rounded-2xl bg-surface">
+      <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+        <span className="text-[14px] font-semibold">{year}</span>
+        <span className="text-[14px] font-semibold tabular" style={{ color: yearAvg === null ? undefined : scoreColor(yearAvg) }}>
+          {pctText(yearAvg)} avg
+        </span>
+      </div>
+      <ul className="divide-y divide-line">
+        {months.map((m) => {
+          const a = monthAvg(m);
+          const open = m === month;
+          return (
+            <li key={m} className="list-none">
+              <button onClick={() => setMonth(m)} aria-expanded={open} className="flex min-h-14 w-full items-center px-4 text-left">
+                <span className="flex-1">
+                  <span className="block text-[15px] font-semibold">{formatDay(`${m}-01`, { month: 'short' })}</span>
+                  <span className="block text-[12px] text-faint">
+                    {dm(`${m}-01`)} ~ {dm(`${m}-${String(daysOfMonth(m)).padStart(2, '0')}`)}
+                  </span>
+                </span>
+                <span className="text-[15px] font-semibold tabular" style={{ color: a === null ? 'var(--faint)' : scoreColor(a) }}>
+                  {pctText(a)}
+                </span>
+              </button>
+              {open && (
+                <ul className="bg-surface-2/50">
+                  {weeks(m).map((mon) => {
+                    const sun = addDays(mon, 6);
+                    const wa = avg(range(mon, sun).map(scoreOf));
+                    const now = today >= mon && today <= sun;
+                    return (
+                      <li key={mon} className={`flex min-h-11 list-none items-center px-4 pl-8 text-[13.5px] ${now ? 'bg-habit/10' : ''}`}>
+                        <span className="flex-1 tabular">
+                          {dm(mon)} ~ {dm(sun)}
+                          {now && <span className="ml-2 text-[11.5px] font-semibold text-habit">this week</span>}
+                        </span>
+                        <span className="font-medium tabular" style={{ color: wa === null ? 'var(--faint)' : scoreColor(wa) }}>
+                          {pctText(wa)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -120,58 +352,6 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
       <h2 className="mb-3.5 text-[13px] font-semibold tracking-wide text-muted uppercase">{title}</h2>
       {children}
     </section>
-  );
-}
-
-/** "Don't break the chain" calendar — one square per day, coloured by efficacy. */
-function Heatmap({ today, score }: { today: string; score: (d: string) => number | null | undefined }) {
-  const [selected, setSelected] = useState<string | null>(null);
-  // Start on the Monday WEEKS-1 weeks ago.
-  const t = fromKey(today);
-  const mondayOffset = (t.getDay() + 6) % 7;
-  const start = addDays(toKey(t), -mondayOffset - (WEEKS - 1) * 7);
-  const days = range(start, addDays(start, WEEKS * 7 - 1));
-  const sel = selected ? score(selected) : undefined;
-
-  const color = (s: number | null | undefined) => {
-    if (s === undefined) return 'var(--surface-2)';
-    if (s === null) return 'var(--surface-3)';
-    if (s === 0) return 'color-mix(in srgb, var(--miss) 35%, var(--surface-2))';
-    return `color-mix(in srgb, var(--habit) ${Math.round(25 + s * 75)}%, var(--surface-2))`;
-  };
-
-  return (
-    <Card title={`Consistency · ${WEEKS} weeks`}>
-      <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}>
-        {days.map((d, i) => (
-          <motion.button
-            key={d}
-            onClick={() => setSelected(d === selected ? null : d)}
-            initial={{ opacity: 0, scale: 0.6 }}
-            animate={{ opacity: d > today ? 0 : 1, scale: 1 }}
-            transition={{ delay: i * 0.002 }}
-            disabled={d > today}
-            className={`aspect-square rounded-[4px] ${d === selected ? 'ring-2 ring-text' : d === today ? 'ring-1 ring-line-strong' : ''}`}
-            style={{ background: color(score(d)) }}
-            aria-label={d}
-          />
-        ))}
-      </div>
-      <div className="mt-3 flex items-center justify-between text-[12.5px] text-muted">
-        <span>
-          {selected
-            ? `${formatDay(selected, { weekday: 'short', day: 'numeric', month: 'short' })} · ${sel === undefined || sel === null ? 'no data' : `${Math.round(sel * 100)}%`}`
-            : 'Tap a day'}
-        </span>
-        <span className="flex items-center gap-1">
-          Less
-          {[0.1, 0.4, 0.7, 1].map((s) => (
-            <span key={s} className="size-2.5 rounded-[3px]" style={{ background: color(s) }} />
-          ))}
-          More
-        </span>
-      </div>
-    </Card>
   );
 }
 

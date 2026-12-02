@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useStore, useUI } from './store';
 import { useToday, isEvening } from './lib/useToday';
-import { addDays } from './lib/date';
+import { addDays, toKey } from './lib/date';
 import { Today } from './screens/Today';
 const Quick = lazy(() => import('./screens/Quick').then((m) => ({ default: m.Quick })));
 const PlanTomorrow = lazy(() => import('./screens/PlanTomorrow').then((m) => ({ default: m.PlanTomorrow })));
@@ -58,6 +58,9 @@ export default function App() {
     openDeepLink(go);
   }, []);
   const { today, hour } = useToday();
+  // Money follows the calendar (like your bank): a payment at 1 am is the new day's, unlike habits,
+  // whose day runs until 2 am. Recomputed whenever the hour changes.
+  const calendarToday = toKey(new Date());
   const tomorrowEmpty = useStore((s) => !s.plans.some((p) => p.day === addDays(today, 1)));
 
   useAppBadge(today);
@@ -121,9 +124,9 @@ export default function App() {
               {tab === 'profile' && <Profile today={today} />}
               {tab === 'quit' && <Quit today={today} />}
               {tab === 'circle' && <Circle today={today} />}
-              {tab === 'money' && <MoneyDaily today={today} />}
-              {tab === 'mstats' && <MoneyStats today={today} />}
-              {tab === 'budget' && <MoneyBudget today={today} />}
+              {tab === 'money' && <MoneyDaily today={calendarToday} />}
+              {tab === 'mstats' && <MoneyStats today={calendarToday} />}
+              {tab === 'budget' && <MoneyBudget today={calendarToday} />}
             </Suspense>
           </motion.div>
         </AnimatePresence>
@@ -137,7 +140,7 @@ export default function App() {
       <ReasonSheet />
       <WaterSheet />
       <PartsSheet />
-      <ExpenseSheet today={today} />
+      <ExpenseSheet today={calendarToday} />
       <Toast />
     </>
   );

@@ -202,68 +202,77 @@ function RemindTimes({ times, setTimes, open }: { times: string[]; setTimes: (t:
   const profile = useStore((s) => s.profile);
   const remindersOn = useStore((s) => s.reminders.enabled);
   const setReminders = useStore((s) => s.setReminders);
-  const [adding, setAdding] = useState(false);
-  const [custom, setCustom] = useState('');
   const [push, setPush] = useState<PushState | null>(null);
   useEffect(() => {
     if (open) void pushState().then(setPush);
   }, [open]);
-  const shift = (t: string, min: number) => {
-    const m = (Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + min + 1440) % 1440;
-    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const [focusLast, setFocusLast] = useState(false);
+  useEffect(() => {
+    if (!focusLast) return;
+    const el = refs.current[times.length - 1];
+    el?.focus();
+    try {
+      el?.showPicker?.();
+    } catch {
+      /* iOS opens its wheel on focus */
+    }
+    setFocusLast(false);
+  }, [focusLast, times.length]);
+  // A new reminder starts at the next sensible moment (the coming hour, or after waking), then you set it.
+  const suggest = () => {
+    const now = new Date();
+    let m = (now.getHours() + 1) * 60;
+    const wake = Number(profile.wake.slice(0, 2)) * 60 + Number(profile.wake.slice(3, 5));
+    if (m >= 24 * 60 || m < wake) m = wake + 30;
+    for (let i = 0; i < 24; i++) {
+      const t = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      if (!times.includes(t)) return t;
+      m += 60;
+    }
+    return '09:00';
   };
-  const presets: [string, string][] = [
-    ['Morning', shift(profile.wake, 30)],
-    ['Afternoon', '14:00'],
-    ['Evening', '19:00'],
-    ['Before bed', shift(profile.sleep, -60)],
-  ];
-  const add = (t: string) => {
-    if (!t || times.includes(t) || times.length >= 3) return;
+  const add = () => {
+    if (times.length >= 3) return;
     haptic(6);
-    setTimes([...times, t].sort());
-    setAdding(false);
-    setCustom('');
+    setTimes([...times, suggest()]);
+    setFocusLast(true);
+  };
+  const change = (i: number, t: string) => {
+    if (!t) return;
+    setTimes(times.map((x, j) => (j === i ? t : x)));
   };
   return (
     <>
       <label className="mt-4 block text-[13px] font-medium text-muted">
-        Remind me <span className="text-faint">(optional, up to 3 times a day)</span>
+        Remind me <span className="text-faint">(optional · up to 3 a day)</span>
       </label>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {times.map((t) => (
-          <span key={t} className="flex min-h-10 items-center gap-1 rounded-full border border-habit/40 bg-habit/15 pr-1 pl-3 text-[14px] font-medium">
-            🔔 {fmtTime(t)}
-            <button onClick={() => setTimes(times.filter((x) => x !== t))} className="grid size-8 place-items-center text-muted" aria-label={`Remove ${fmtTime(t)} reminder`}>
+        {times.map((t, i) => (
+          <span key={i} className="flex min-h-11 items-center rounded-full border border-habit/40 bg-habit/15 pl-3">
+            <span aria-hidden>🔔</span>
+            <input
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="time"
+              value={t}
+              onChange={(e) => change(i, e.target.value)}
+              aria-label={`Reminder ${i + 1} time`}
+              className="tabular w-[6.9rem] bg-transparent px-1.5 text-[15px] font-semibold outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+            />
+            <button onClick={() => setTimes(times.filter((_, j) => j !== i))} className="grid size-9 place-items-center text-muted" aria-label={`Remove ${fmtTime(t)} reminder`}>
               ✕
             </button>
           </span>
         ))}
-        {times.length < 3 && !adding && (
-          <button onClick={() => setAdding(true)} className="min-h-10 rounded-full border border-dashed border-line-strong/60 px-3 text-[13.5px] font-medium text-muted">
+        {times.length < 3 && (
+          <button onClick={add} className="min-h-11 rounded-full border border-dashed border-line-strong/60 px-3.5 text-[13.5px] font-medium text-muted">
             + {times.length ? 'Another time' : 'Add a time'}
           </button>
         )}
       </div>
-      {adding && (
-        <div className="mt-2 rounded-2xl bg-surface-2 p-2.5">
-          <div className="flex flex-wrap gap-1.5">
-            {presets
-              .filter(([, t]) => !times.includes(t))
-              .map(([label, t]) => (
-                <button key={label} onClick={() => add(t)} className="min-h-10 rounded-full bg-surface px-3 text-[13.5px] font-medium">
-                  {label} <span className="text-muted">{fmtTime(t)}</span>
-                </button>
-              ))}
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <input type="time" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Other time" className="min-h-10 flex-1 rounded-xl border border-line bg-surface px-3 tabular" />
-            <button onClick={() => add(custom)} disabled={!custom} className="min-h-10 rounded-xl bg-habit px-4 text-[14px] font-semibold text-black/80 disabled:opacity-30">
-              Add
-            </button>
-          </div>
-        </div>
-      )}
+      {times.length > 0 && <p className="mt-1.5 text-[12.5px] text-faint">Tap a time to change it. Each reminder is skipped once you've done it.</p>}
       {times.length > 0 && !remindersOn && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-gold/40 bg-gold/10 px-3 py-2 text-[13px]">
           <span>🔔 Reminders are switched off in Settings.</span>
@@ -290,7 +299,6 @@ function RemindTimes({ times, setTimes, open }: { times: string[]; setTimes: (t:
           )}
         </div>
       )}
-      {times.length > 0 && <p className="mt-1.5 text-[12.5px] text-faint">Each reminder is skipped once you've done it.</p>}
     </>
   );
 }
