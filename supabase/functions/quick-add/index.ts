@@ -71,6 +71,19 @@ const DEFAULT_CATS = [
   ['emi', 'EMI & Insurance'], ['other', 'Other'],
 ].map(([id, name]) => ({ id, name }));
 
+/** Same as emojiFor in src/lib/money.ts */
+const emojiFor = (name: string) => {
+  const n = name.toLowerCase();
+  const map: [RegExp, string][] = [
+    [/nutri|diet|protein|supplement|salad|fruit|healthy food|wellness/, '🥗'], [/pet|dog|cat/, '🐶'], [/baby|kid|child|school/, '🧒'], [/car|fuel/, '🚗'],
+    [/bike|scooter/, '🏍️'], [/office|work|business/, '💼'], [/travel|flight|trip/, '✈️'], [/coffee|tea|chai/, '☕'], [/food|meal|snack/, '🍲'],
+    [/health|doctor|medic/, '🩺'], [/phone|mobile/, '📱'], [/game|play/, '🎮'], [/book|study|course/, '📚'], [/gift|donat/, '🎁'],
+    [/home|house|maid/, '🏠'], [/mom|mother|family|parent|dad/, '💝'], [/gym|fit|sport/, '🏋️'], [/cloth|fashion/, '👕'],
+    [/beauty|makeup|salon/, '💄'], [/smok|cigar/, '🚬'], [/party|friend/, '🎉'], [/loan|emi|bank/, '🏦'], [/music|guitar|concert/, '🎸'],
+  ];
+  return map.find(([re]) => re.test(n))?.[1] ?? '🏷️';
+};
+
 const rupees = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 /** Same as merchantKey in src/lib/money.ts */
 const merchantKey = (note?: string | null) =>
@@ -216,11 +229,25 @@ Deno.serve(async (req) => {
       return say(`Got it — same payment, kept once as ${catName(mine.category)} ✓`);
     }
     const hint = merchants[merchantKey(r.payee)];
-    const category = ans?.kind === 'category' ? ans.id : ans?.kind === 'same' ? hint : undefined;
+    let category = ans?.kind === 'category' ? ans.id : ans?.kind === 'same' ? hint : undefined;
+    // A name that isn't one of your categories ("nutrition") → make it a new category and file it there.
+    const asked = text.trim().replace(/^[^a-z0-9]+/i, '');
+    let made = '';
+    if (!category && ans === null && !/^(no|nope|nah|none|nothing|cancel|later|idk|dunno|not sure|wait|stop|hmm+|ok|okay|test)$/i.test(asked) && /^[a-z][a-z &/'-]{2,23}$/i.test(asked) && asked.split(/\s+/).length <= 3) {
+      const name = asked.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+      const id = `c-${crypto.randomUUID().slice(0, 8)}`;
+      const saved = money?.categories?.length ? money.categories : categories.map((c) => ({ id: c.id, name: c.name, emoji: EMOJI[c.id] }));
+      const next = [...saved.filter((c) => c.id !== 'other'), { id, name, emoji: emojiFor(name) }, ...saved.filter((c) => c.id === 'other')];
+      await db.from('profiles').update({ money: { ...(money ?? {}), categories: next, merchants } }).eq('user_id', user);
+      if (money) money.categories = next;
+      categories.splice(categories.length - 1, 0, { id, name, words: undefined });
+      category = id;
+      made = `${emojiFor(name)} ${name}`;
+    }
     if (!category) return say(`I didn't catch a category — ${amount} is waiting in To sort in Sky.`);
     await db.from('expenses').update({ category }).eq('user_id', user).eq('id', r.id);
     await learn(r.payee, category);
-    return say(`Filed ${amount} as ${catName(category)}.${r.payee ? ` I'll remember ${r.payee}.` : ''}`);
+    return say(`${made ? `New category ${made}. ` : ''}Filed ${amount} as ${catName(category)}.${r.payee ? ` I'll remember ${r.payee}.` : ''}`);
   }
 
   // Quit smoking by voice: "Sky, craving" coaches you through it; "craving passed" logs the win.

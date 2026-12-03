@@ -52,6 +52,27 @@ export const weekCount = (data: Data, h: Habit, day: string) => {
   return n;
 };
 
+/**
+ * Weekly target streak for an "N× a week" habit: weeks in a row you hit the target, counting this week
+ * once it's met (an unfinished current week never breaks it).
+ */
+export const weekStreak = (data: Data, h: Habit, day: string) => {
+  if (!h.perWeek) return 0;
+  const back = (key: string, n: number) => {
+    const d = new Date(`${key}T12:00:00`);
+    d.setDate(d.getDate() - n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  let n = weekCount(data, h, day) >= h.perWeek ? 1 : 0;
+  for (let w = 1; w <= 104; w++) {
+    const d = back(day, 7 * w);
+    if (h.createdDay && back(d, -6) < h.createdDay) break; // that whole week was before the habit existed
+    if (weekCount(data, h, d) >= h.perWeek) n++;
+    else break;
+  }
+  return n;
+};
+
 export function dayStats(data: Data, day: string): DayStats {
   const habits = countedHabits(data, day);
   const log = data.logs[day] ?? {};

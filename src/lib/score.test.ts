@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayKeyAt, addDays } from './date';
-import { dayStats, streak, streakDay, openPastItems, planCapacity } from './score';
+import { dayStats, streak, streakDay, openPastItems, planCapacity, weekCount, weekStreak } from './score';
 import type { Data, Plan } from '../types';
 
 const plan = (day: string, status: Plan['status'], id = Math.random().toString()): Plan => ({
@@ -119,5 +119,29 @@ describe('skip days, weekly habits and water credit', () => {
   it('water in progress earns partial credit', () => {
     const data: Data = { habits: [H('w', { name: 'Drink 2L water' })], plans: [], logs: {}, startDay: '2026-11-01', amounts: { [d]: { w: 1000 } } };
     expect(dayStats(data, d).habitPct).toBeCloseTo(0.5);
+  });
+});
+
+describe('weekly target streak', () => {
+  // Guitar, 3× a week, from Mon 2 Nov 2026. Weeks start Monday.
+  const g = { id: 'g', name: 'Guitar', createdDay: '2026-11-02', perWeek: 3 };
+  const withDone = (days: string[]): Data => ({
+    habits: [g],
+    logs: Object.fromEntries(days.map((d) => [d, { g: { status: 'done' as const, at: 0 } }])),
+    plans: [],
+    startDay: '2026-11-02',
+  });
+  it('counts full weeks in a row, and this week once the target is hit', () => {
+    const d = withDone(['2026-11-03', '2026-11-05', '2026-11-07', '2026-11-10', '2026-11-11', '2026-11-14', '2026-11-16', '2026-11-17', '2026-11-18']);
+    expect(weekCount(d, g, '2026-11-18')).toBe(3);
+    expect(weekStreak(d, g, '2026-11-18')).toBe(3);
+  });
+  it('an unfinished current week does not break the streak', () => {
+    const d = withDone(['2026-11-03', '2026-11-05', '2026-11-07', '2026-11-10', '2026-11-11', '2026-11-14', '2026-11-16']);
+    expect(weekStreak(d, g, '2026-11-17')).toBe(2);
+  });
+  it('a short week breaks it', () => {
+    const d = withDone(['2026-11-03', '2026-11-05', '2026-11-07', '2026-11-10', '2026-11-16', '2026-11-17', '2026-11-18']);
+    expect(weekStreak(d, g, '2026-11-18')).toBe(1);
   });
 });

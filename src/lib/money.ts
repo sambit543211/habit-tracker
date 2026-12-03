@@ -30,8 +30,23 @@ export const DEFAULT_MODES = ['UPI', 'Cash', 'Card', 'Amazon Pay'];
 export const DEFAULT_MONEY: MoneySettings = { categories: DEFAULT_CATEGORIES, modes: DEFAULT_MODES, merchants: {} };
 
 /** Your categories, plus any built-in ones added since you saved yours (unless you removed them). "Other" stays last. */
+/** A sensible emoji for a category from its name ("Pet food" → 🐶, "Nutrition" → 🥗). */
+export function emojiFor(name: string) {
+  const n = name.toLowerCase();
+  const map: [RegExp, string][] = [
+    [/nutri|diet|protein|supplement|salad|fruit|healthy food|wellness/, '🥗'], [/pet|dog|cat/, '🐶'], [/baby|kid|child|school/, '🧒'], [/car|fuel/, '🚗'],
+    [/bike|scooter/, '🏍️'], [/office|work|business/, '💼'], [/travel|flight|trip/, '✈️'], [/coffee|tea|chai/, '☕'], [/food|meal|snack/, '🍲'],
+    [/health|doctor|medic/, '🩺'], [/phone|mobile/, '📱'], [/game|play/, '🎮'], [/book|study|course/, '📚'], [/gift|donat/, '🎁'],
+    [/home|house|maid/, '🏠'], [/mom|mother|family|parent|dad/, '💝'], [/gym|fit|sport/, '🏋️'], [/cloth|fashion/, '👕'],
+    [/beauty|makeup|salon/, '💄'], [/smok|cigar/, '🚬'], [/party|friend/, '🎉'], [/loan|emi|bank/, '🏦'], [/music|guitar|concert/, '🎸'],
+  ];
+  return map.find(([re]) => re.test(n))?.[1] ?? '🏷️';
+}
+
 export function withDefaults(saved: MoneyCategory[] | undefined, hidden: string[] = []): MoneyCategory[] {
   if (!saved?.length) return DEFAULT_CATEGORIES.filter((c) => !hidden.includes(c.id));
+  // Your own categories made with the plain 🏷️ get a fitting emoji once Sky knows one ("Nutrition" → 🥗).
+  saved = saved.map((c) => (c.id.startsWith('c-') && (!c.emoji || c.emoji === '🏷️') && emojiFor(c.name) !== '🏷️' ? { ...c, emoji: emojiFor(c.name) } : c));
   const have = new Set(saved.map((c) => c.id));
   const add = DEFAULT_CATEGORIES.filter((c) => !have.has(c.id) && !hidden.includes(c.id));
   const other = saved.filter((c) => c.id === 'other');
