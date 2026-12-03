@@ -77,7 +77,7 @@ export function HabitEditor() {
   return (
     <Sheet open={!!editing} onClose={close}>
       <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{habit ? 'Edit habit' : 'New habit'}</h2>
-      <p className="mt-1 text-[14px] text-muted">A daily non-negotiable. Small and specific wins.</p>
+      <p className="mt-1 text-[14px] text-muted">{perWeek ? `${perWeek}× a week, any days you like. Small and specific wins.` : "A daily non-negotiable. Small and specific wins."}</p>
 
       <label className="mt-5 block text-[13px] font-medium text-muted">I will…</label>
       <input
@@ -128,20 +128,25 @@ export function HabitEditor() {
       )}
 
       <label className="mt-4 block text-[13px] font-medium text-muted">How often</label>
-      <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="How often">
-        {[undefined, 1, 2, 3, 4, 5].map((n) => (
+      <div className="mt-1.5 grid grid-cols-7 gap-1 rounded-2xl bg-surface-2 p-1" role="radiogroup" aria-label="How often">
+        {[undefined, 1, 2, 3, 4, 5, 6].map((n) => (
           <button
             key={n ?? 'daily'}
             role="radio"
             aria-checked={perWeek === n}
+            aria-label={n === undefined ? 'Every day' : `${n} times a week`}
             onClick={() => setPerWeek(n)}
-            className={`min-h-10 rounded-full border px-3 text-[13.5px] font-medium ${perWeek === n ? 'border-habit bg-habit/15 text-text' : 'border-line bg-surface-2 text-muted'}`}
+            className={`min-h-10 rounded-xl text-[13.5px] font-semibold ${perWeek === n ? 'bg-habit text-black/80' : 'text-muted'}`}
           >
-            {n === undefined ? 'Every day' : `${n}× a week`}
+            {n === undefined ? 'Daily' : `${n}×`}
           </button>
         ))}
       </div>
-      {perWeek && <p className="mt-1.5 text-[12.5px] text-faint">Do it any {perWeek} days of the week. Days you don't do it never count as missed.</p>}
+      <p className="mt-1.5 text-[12.5px] text-faint">
+        {perWeek
+          ? `Any ${perWeek} days a week (Mon–Sun). Hit ${perWeek} and the week is done — days off never count as missed, and full weeks build a weekly streak.`
+          : 'Every day. Pick 1×–6× for things like guitar or gym that you do a few times a week.'}
+      </p>
 
       <RemindTimes times={times} setTimes={setTimes} open={!!editing} />
 

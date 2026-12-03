@@ -2,20 +2,9 @@ import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { Sheet } from './Sheet';
 import { useStore } from '../store';
-import { moneyOf } from '../lib/money';
+import { emojiFor, moneyOf } from '../lib/money';
+export { emojiFor };
 import type { MoneyCategory } from '../types';
-
-/** A sensible emoji for a new category from its name ("Pet food" → 🐶). */
-export function emojiFor(name: string) {
-  const n = name.toLowerCase();
-  const map: [RegExp, string][] = [
-    [/pet|dog|cat/, '🐶'], [/baby|kid|child|school/, '🧒'], [/car|fuel/, '🚗'], [/bike|scooter/, '🏍️'], [/office|work|business/, '💼'],
-    [/travel|flight|trip/, '✈️'], [/coffee|tea|chai/, '☕'], [/food|meal|snack/, '🍲'], [/health|doctor|medic/, '🩺'], [/phone|mobile/, '📱'],
-    [/game|play/, '🎮'], [/book|study|course/, '📚'], [/gift|donat/, '🎁'], [/home|house|maid/, '🏠'], [/mom|mother|family|parent|dad/, '💝'],
-    [/gym|fit|sport/, '🏋️'], [/cloth|fashion/, '👕'], [/beauty|makeup|salon/, '💄'], [/smok|cigar/, '🚬'], [/party|friend/, '🎉'], [/loan|emi|bank/, '🏦'],
-  ];
-  return map.find(([re]) => re.test(n))?.[1] ?? '🏷️';
-}
 
 /** "+ New" tile: name it right where you're picking, and it's created and chosen in one go. */
 export function NewCategoryTile({ onCreated, tall = false }: { onCreated: (c: MoneyCategory) => void; tall?: boolean }) {

@@ -5,7 +5,7 @@ import type { Habit, HabitLog } from '../types';
 import { ItemRow } from './ItemRow';
 import { reasonLabel } from '../lib/reasons';
 import { useData } from '../lib/useData';
-import { weekCount } from '../lib/score';
+import { weekCount, weekStreak } from '../lib/score';
 import { WATER_STEP, fmtWaterPair, waterTarget } from '../lib/water';
 import { haptic } from '../lib/feedback';
 import { PART_COLORS, isCombo, partCredit } from '../lib/parts';
@@ -40,13 +40,33 @@ export function HabitRows({
           const skipped = log?.miss?.reason === 'skip';
           const status: 'pending' | 'done' | 'missed' = log?.status ?? 'pending';
           const base = [
-            h.perWeek ? `${weekCount(data, h, day)} of ${h.perWeek} this week` : null,
             h.cue ? `After I ${h.cue}` : null,
             h.pairWith ? `🎧 with ${h.pairWith}` : null,
           ]
             .filter(Boolean)
             .join(' · ');
           let subtitle: ReactNode = base || undefined;
+          if (h.perWeek) {
+            // Weekly target: dots for the week, what's left, and the weekly streak once the target's hit.
+            const got = weekCount(data, h, day);
+            const left = Math.max(0, h.perWeek - got);
+            const daysLeft = 7 - ((new Date(`${day}T12:00:00`).getDay() + 6) % 7); // today included
+            const streak = weekStreak(data, h, day);
+            subtitle = (
+              <span className="block">
+                <span className="flex items-center gap-1" aria-label={`${got} of ${h.perWeek} this week`}>
+                  {Array.from({ length: h.perWeek }, (_, i) => (
+                    <span key={i} className={`size-2 rounded-full ${i < got ? 'bg-habit' : 'bg-surface-3'}`} />
+                  ))}
+                  {got > h.perWeek && <span className="text-[11px] font-semibold text-habit">+{got - h.perWeek}</span>}
+                </span>
+                <span className={`mt-0.5 block ${left === 0 ? 'font-medium text-habit' : left > daysLeft ? 'text-gold' : ''}`}>
+                  {left === 0 ? `✓ Week done${streak >= 2 ? ` · 🔥 ${streak} weeks` : ''}` : `${left} to go · ${daysLeft === 1 ? 'last day' : `${daysLeft}d left`}${streak >= 2 ? ` · 🔥${streak}w` : ''}`}
+                </span>
+                {base && <span className="block">{base}</span>}
+              </span>
+            );
+          }
           if (skipped) subtitle = <span className="text-muted">🛌 Skipped today</span>;
           else if (status === 'missed')
             subtitle = (
