@@ -67,7 +67,7 @@ export function Sheet({ open, onClose, children, z = 50 }: SheetProps) {
       {open && (
         <div className="fixed inset-0" style={{ zIndex: z }}>
           <motion.div
-            className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-black/55"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -82,7 +82,7 @@ export function Sheet({ open, onClose, children, z = 50 }: SheetProps) {
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 42, mass: 0.8 }}
             drag="y"
             dragControls={controls}
             dragListener={false}

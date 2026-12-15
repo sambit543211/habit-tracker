@@ -22,6 +22,8 @@ interface ItemRowProps {
   tint?: string;
   /** Small chip under the subtitle that must never be truncated (e.g. "Moved 2×") */
   badge?: ReactNode;
+  /** The list re-sorts as rows change (plans): slide rows to their new place. */
+  reorders?: boolean;
   /** Dense layout for the two-column Today view */
   compact?: boolean;
 }
@@ -32,7 +34,7 @@ const SWIPE = 84;
  * A trackable item. Tap the circle (or the text, when there's nothing to open) to complete,
  * swipe right to complete, swipe left (or tap ✕) to log a miss. Tap a resolved circle to undo.
  */
-export function ItemRow({ title, subtitle, status, accent, leading, trailing, onDone, onMiss, onUndo, onOpen, compact, badge, tint }: ItemRowProps) {
+export function ItemRow({ title, subtitle, status, accent, leading, trailing, onDone, onMiss, onUndo, onOpen, compact, badge, tint, reorders }: ItemRowProps) {
   const x = useMotionValue(0);
   const dragged = useRef(false);
 
@@ -60,11 +62,11 @@ export function ItemRow({ title, subtitle, status, accent, leading, trailing, on
 
   return (
     <motion.li
-      layout
-      initial={{ opacity: 0, y: 10 }}
+      layout={reorders ? 'position' : false}
+      initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.18 } }}
-      transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+      exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.14 } }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className="relative list-none"
       style={{ '--accent': accentVar } as CSSProperties}
     >

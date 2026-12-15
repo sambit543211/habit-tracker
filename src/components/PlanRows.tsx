@@ -22,6 +22,7 @@ export function PlanRows({ plans, compact }: { plans: Plan[]; compact?: boolean 
       <AnimatePresence initial={false}>
         {sorted.map((p) => (
           <ItemRow
+            reorders
             key={p.id}
             accent="plan"
             title={p.title}

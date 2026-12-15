@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useStore, useUI } from './store';
 import { useToday, isEvening } from './lib/useToday';
 import { addDays, toKey } from './lib/date';
@@ -128,13 +128,13 @@ export default function App() {
       {briefOpened ? <Brief visible={false} /> : null}
       <main className="safe-top mx-auto min-h-dvh w-full max-w-md px-4 pb-28">
         <ModeSwitch />
-        <AnimatePresence mode="wait" initial={false}>
+        <div className="status-cover" aria-hidden />
+        {/* New tab fades in straight away; waiting for the old one to fade out made every tap feel slow. */}
           <motion.div
             key={tab}
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
             <Suspense fallback={<div className="min-h-[60dvh]" />}>
               {tab === 'today' && <Today today={today} hour={hour} />}
@@ -148,7 +148,6 @@ export default function App() {
               {tab === 'budget' && <MoneyBudget today={calendarToday} />}
             </Suspense>
           </motion.div>
-        </AnimatePresence>
       </main>
       <TabBar planBadge={isEvening(hour) && tomorrowEmpty} />
       <HabitEditor />
