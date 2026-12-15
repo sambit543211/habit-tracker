@@ -94,6 +94,11 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   const nudges = nudgesForMe(circleData);
   const markHabit = useStore((s) => s.markHabit);
   const [join, setJoin] = useState(pendingJoin);
+  useEffect(() => {
+    const on = () => setJoin(pendingJoin());
+    window.addEventListener('sky-join', on);
+    return () => window.removeEventListener('sky-join', on);
+  }, []);
   const signedIn = useSync((s) => !!s.session);
   const [promoHidden, setPromoHidden] = useState(() => {
     try {
@@ -405,13 +410,10 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           key="join"
           tone="plan"
           icon={<span className="text-[16px]">👥</span>}
-          title={`${join.from} invited you`}
+          title={`${join.from ?? 'A friend'} invited you${join.circle ? ` to “${join.circle}”` : ''}`}
           text="Keep habits together: shared goals, a group streak, cheers and nudges."
           onClick={() => joinFromInvite(join)}
-          onDismiss={() => {
-            dropJoin();
-            setJoin(null);
-          }}
+          onDismiss={dropJoin}
         />
       )}
 

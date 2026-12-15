@@ -16,7 +16,7 @@ import { planMetaText } from '../lib/planMeta';
 
 const MUST_LIMIT = 3;
 
-/** Plan today or tomorrow: calendar, free time, must-dos. */
+/** Plan any day from today on: calendar, free time, must-dos. */
 export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
   const data = useData();
   const { logs } = data;
@@ -24,17 +24,20 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
   const editPlan = useUI((s) => s.editPlan);
 
   const evening = isEvening(hour);
-  const [which, setWhich] = useState<'today' | 'tomorrow'>(evening ? 'tomorrow' : 'today');
   const tomorrow = addDays(today, 1);
-  const day = which === 'today' ? today : tomorrow;
+  const [picked, setPicked] = useState<string | null>(null);
+  // Any day from today on. A day picked earlier that has slipped into the past falls back to today.
+  const day = picked && picked >= today ? picked : evening ? tomorrow : today;
+  const which: 'today' | 'tomorrow' | 'later' = day === today ? 'today' : day === tomorrow ? 'tomorrow' : 'later';
   const list = plansOn(data, day);
+  const plannedDays = useMemo(() => new Set(data.plans.filter((p) => p.day >= today).map((p) => p.day)), [data.plans, today]);
   // Calendar and free time include plans set before your usual wake-up (e.g. "Gym 7 am").
   const profile = useMemo(() => dayProfile(list, baseProfile), [list, baseProfile]);
   const dayHabits = habitsOn(data, day);
   const doneHabits = new Set(Object.entries(logs[day] ?? {}).filter(([, l]) => l.status === 'done').map(([id]) => id));
   const musts = list.filter((p) => p.must);
   const capacity = useMemo(() => planCapacity(data, today), [data, today]);
-  const overplanned = which === 'tomorrow' && capacity !== null && list.length > Math.ceil(capacity) + 1;
+  const overplanned = which !== 'today' && capacity !== null && list.length > Math.ceil(capacity) + 1;
 
   // Minutes since wake right now (only meaningful for today).
   const now = new Date();
@@ -49,21 +52,13 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
     <div className="flex flex-col gap-5">
       <header className="pt-2">
         <div className="text-[13px] font-semibold tracking-[0.08em] text-plan uppercase">
-          {which === 'tomorrow' && evening ? "Tonight's ritual" : 'Your day'}
+          {which === 'tomorrow' && evening ? "Tonight's ritual" : which === 'later' ? 'Planning ahead' : 'Your day'}
         </div>
         <h1 className="text-[30px] leading-tight font-bold tracking-[-0.03em]">Plan</h1>
-        <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1">
-          {(['today', 'tomorrow'] as const).map((w) => (
-            <button key={w} onClick={() => setWhich(w)} className={`relative min-h-11 rounded-xl text-[14px] font-medium ${which === w ? 'text-text' : 'text-muted'}`}>
-              {which === w && <motion.span layoutId="plan-day" className="absolute inset-0 rounded-xl bg-surface shadow-sm" />}
-              <span className="relative">
-                {/* 12–2 am: the day being closed is "Tonight"; the calendar's new day is "Today". */}
-                {hour < CUTOFF_HOUR ? (w === 'today' ? 'Tonight' : 'Today') : w === 'today' ? 'Today' : 'Tomorrow'}
-                <span className="ml-1.5 text-[12px] text-faint">{formatDay(w === 'today' ? today : tomorrow, { weekday: 'short', day: 'numeric' })}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <DayStrip today={today} day={day} hour={hour} planned={plannedDays} onPick={setPicked} />
+        {which === 'later' && (
+          <p className="mt-2 px-1 text-[14px] font-medium text-plan">{formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        )}
       </header>
 
 
@@ -92,7 +87,19 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
           </ul>
         )}
         {musts.length > MUST_LIMIT && <p className="mt-2 px-1 text-[13px] text-miss">More than 3 must-dos dilutes focus. Demote one?</p>}
-        <QuickPlan day={day} label={hour < CUTOFF_HOUR ? (which === 'today' ? 'tonight' : 'today') : which === 'today' ? 'today' : 'tomorrow'} onMore={() => editPlan({ day })} />
+        <QuickPlan
+          day={day}
+          label={
+            which === 'later'
+              ? formatDay(day, { weekday: 'short', day: 'numeric' })
+              : hour < CUTOFF_HOUR
+                ? which === 'today'
+                  ? 'tonight'
+                  : 'today'
+                : which
+          }
+          onMore={() => editPlan({ day })}
+        />
       </section>
 
       <section>
@@ -121,7 +128,7 @@ export function PlanTomorrow({ today, hour }: { today: string; hour: number }) {
           >
             <span className="font-semibold text-gold">Heads up — planning fallacy.</span>{' '}
             <span className="text-muted">
-              You usually finish about {capacity!.toFixed(1)} plans a day, and you've planned {list.length}. Trim now so tomorrow feels like a win.
+              You usually finish about {capacity!.toFixed(1)} plans a day, and you've planned {list.length}. Trim now so {which === 'tomorrow' ? 'tomorrow' : 'that day'} feels like a win.
             </span>
           </motion.div>
         )}
@@ -204,6 +211,51 @@ function QuickPlan({ day, label, onMore }: { day: string; label: string; onMore:
           Details
         </button>
       )}
+    </div>
+  );
+}
+
+/** The next two weeks as a scrollable row, plus a date picker for anything further out. A dot marks days that already have plans. */
+function DayStrip({ today, day, hour, planned, onPick }: { today: string; day: string; hour: number; planned: Set<string>; onPick: (d: string) => void }) {
+  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today]);
+  const beyond = !days.includes(day);
+  const label = (d: string, i: number) =>
+    // 12–2 am: the day being closed is "Tonight"; the calendar's new day is "Today".
+    i === 0 ? (hour < CUTOFF_HOUR ? 'Tonight' : 'Today') : i === 1 ? (hour < CUTOFF_HOUR ? 'Today' : 'Tmrw') : formatDay(d, { weekday: 'short' });
+  return (
+    <div className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="radiogroup" aria-label="Day to plan">
+      {days.map((d, i) => {
+        const on = d === day;
+        return (
+          <button
+            key={d}
+            role="radio"
+            aria-checked={on}
+            aria-label={formatDay(d, { weekday: 'long', day: 'numeric', month: 'long' })}
+            onClick={() => onPick(d)}
+            className={`relative flex min-h-[60px] w-[52px] shrink-0 flex-col items-center justify-center rounded-2xl text-[12px] font-medium ${on ? 'text-text' : 'text-muted'} ${on ? '' : 'bg-surface-2'}`}
+          >
+            {on && <motion.span layoutId="plan-day" className="absolute inset-0 rounded-2xl bg-surface shadow-sm ring-1 ring-plan/40" />}
+            <span className="relative">{label(d, i)}</span>
+            <span className="relative tabular text-[17px] font-semibold">{formatDay(d, { day: 'numeric' })}</span>
+            <span className={`relative mt-0.5 size-1.5 rounded-full ${planned.has(d) ? 'bg-plan' : 'bg-transparent'}`} />
+          </button>
+        );
+      })}
+      <label
+        className={`relative flex min-h-[60px] w-[64px] shrink-0 cursor-pointer flex-col items-center justify-center rounded-2xl text-[12px] font-medium ${beyond ? 'bg-surface text-text shadow-sm ring-1 ring-plan/40' : 'bg-surface-2 text-muted'}`}
+      >
+        <span>📅</span>
+        <span>{beyond ? formatDay(day, { day: 'numeric', month: 'short' }) : 'Later'}</span>
+        <input
+          type="date"
+          aria-label="Pick a later date"
+          min={today}
+          value={day}
+          onChange={(e) => e.target.value && onPick(e.target.value < today ? today : e.target.value)}
+          className="absolute inset-0 opacity-0"
+        />
+      </label>
     </div>
   );
 }

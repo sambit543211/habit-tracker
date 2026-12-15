@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { lateStart, useStore, useUI } from '../store';
 import { CLOUD_ENABLED } from '../config';
 import { pendingJoin } from '../lib/account';
@@ -30,7 +30,12 @@ export function Onboarding() {
   const [custom, setCustom] = useState('');
   const complete = useStore((s) => s.completeOnboarding);
   const late = lateStart();
-  const [invite] = useState(pendingJoin);
+  const [invite, setInvite] = useState(pendingJoin);
+  useEffect(() => {
+    const on = () => setInvite(pendingJoin());
+    window.addEventListener('sky-join', on);
+    return () => window.removeEventListener('sky-join', on);
+  }, []);
 
   const toggle = (h: { name: string; cue?: string }) =>
     setPicked((p) => (p.some((x) => x.name === h.name) ? p.filter((x) => x.name !== h.name) : [...p, h]));
@@ -67,7 +72,7 @@ export function Onboarding() {
             <div className="flex-1" />
             {invite && (
               <p className="mt-6 rounded-2xl border border-plan/40 bg-plan/10 px-4 py-3 text-[14px] leading-relaxed">
-                👥 <b>{invite.from}</b> invited you. Pick your habits first, then you can join them.
+                👥 <b>{invite.from ?? 'A friend'}</b> invited you{invite.circle ? <> to <b>“{invite.circle}”</b></> : null}. Pick your habits first, then you can join them.
               </p>
             )}
             <PrimaryButton onClick={() => setStep(1)}>Get started</PrimaryButton>

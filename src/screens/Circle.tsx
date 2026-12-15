@@ -13,6 +13,7 @@ import {
   useCircle,
   type CircleGoal,
   type CircleMember,
+  type CircleInfo,
 } from '../lib/circle';
 import { Sheet, focusNoScroll } from '../components/Sheet';
 import { FlameIcon, PlusIcon } from '../components/icons';
@@ -454,7 +455,8 @@ export function Circle({ today }: { today: string }) {
         open={adding}
         onClose={() => setAdding(false)}
         members={members}
-        myId={me}
+        circle={circle ?? null}
+        today={today}
         onInvite={async (id) => {
           const r = (await act(() => circleApi.invite(circle?.id ?? null, id))) as string | undefined;
           if (r) showToast(INVITE_MESSAGES[r] ?? r, { tone: r === 'invited' ? 'habit' : 'miss' });
@@ -616,7 +618,7 @@ function ReactButton({ label, done, aria, onClick }: { label: string; done: bool
   );
 }
 
-function AddFriendSheet({ open, onClose, members, onInvite, myId }: { open: boolean; onClose: () => void; members: CircleMember[]; onInvite: (id: string) => void; myId?: string }) {
+function AddFriendSheet({ open, onClose, members, onInvite, circle, today }: { open: boolean; onClose: () => void; members: CircleMember[]; onInvite: (id: string) => void; circle: CircleInfo | null; today: string }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<{ user_id: string; name: string; email_hint: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -640,8 +642,10 @@ function AddFriendSheet({ open, onClose, members, onInvite, myId }: { open: bool
   return (
     <Sheet open={open} onClose={onClose}>
       <h2 className="text-[22px] font-semibold tracking-[-0.02em]">Add a friend</h2>
-      <p className="mt-1 text-[14px] text-muted">Send your link in WhatsApp. When they open it and sign up, you get their request to accept.</p>
-      <InviteLinkButton myId={myId} />
+      <p className="mt-1 text-[14px] text-muted">
+        Send the link in WhatsApp. Whoever opens it joins {circle ? `“${circle.name}”` : 'your circle'} as soon as they sign up. It works for 7 days.
+      </p>
+      <InviteLinkButton circle={circle} today={today} />
       <div className="mt-5 flex items-center gap-3 text-[12.5px] text-faint">
         <span className="h-px flex-1 bg-line" />
         Already on {APP_NAME}? Search by name or full email
@@ -683,25 +687,41 @@ function AddFriendSheet({ open, onClose, members, onInvite, myId }: { open: bool
   );
 }
 
-/** The easy way in: a link that brings your friend straight to you, account or not. */
-function InviteLinkButton({ myId }: { myId?: string }) {
+/** The easy way in: a link that brings friends straight into this circle (like a WhatsApp group link). */
+function InviteLinkButton({ circle, today }: { circle: CircleInfo | null; today: string }) {
+  const [busy, setBusy] = useState(false);
+  const share = async (reset: boolean) => {
+    setBusy(true);
+    try {
+      const { token } = await circleApi.linkToken(circle?.id ?? null, reset);
+      if (!circle) void useCircle.getState().refresh(today); // a new circle was made for the link
+      if (reset) return useUI.getState().showToast('New link made. The old one stopped working', { tone: 'plan' });
+      const r = await shareText(
+        `Join my circle${circle ? ` “${circle.name}”` : ''} on ${APP_NAME}, so we can keep each other going on our daily habits 💪\n${inviteLink(token)}`,
+      );
+      if (r === 'copied') useUI.getState().showToast('Invite link copied. Paste it in WhatsApp', { tone: 'plan' });
+    } catch (e) {
+      useUI.getState().showToast(e instanceof Error ? e.message : "Couldn't make a link. Try again.", { tone: 'miss' });
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <motion.button
-      whileTap={{ scale: 0.98 }}
-      onClick={async () => {
-        const me = useStore.getState().profile.name?.trim().split(/\s+/)[0] ?? '';
-        const link = myId ? inviteLink(myId, me) : `${location.origin}/`;
-        const r = await shareText(
-          myId
-            ? `Join me on ${APP_NAME}, so we can keep each other going on our daily habits 💪\n${link}`
-            : `Join me on ${APP_NAME}, so we can keep each other going on our daily habits 💪\n${link}\nSign up, then search “${me || 'me'}” in Circle.`,
-        );
-        if (r === 'copied') useUI.getState().showToast('Invite link copied. Paste it in WhatsApp', { tone: 'plan' });
-      }}
-      className="mt-4 min-h-12 w-full rounded-2xl bg-plan text-[15px] font-semibold text-white"
-    >
-      Share my invite link
-    </motion.button>
+    <>
+      <motion.button
+        whileTap={{ scale: 0.98 }}
+        disabled={busy}
+        onClick={() => void share(false)}
+        className="mt-4 min-h-12 w-full rounded-2xl bg-plan text-[15px] font-semibold text-white disabled:opacity-60"
+      >
+        {busy ? 'One moment…' : 'Share invite link'}
+      </motion.button>
+      {circle && (
+        <button disabled={busy} onClick={() => void share(true)} className="mt-1 min-h-11 w-full text-[13px] text-faint">
+          Link shared with the wrong people? Reset it
+        </button>
+      )}
+    </>
   );
 }
 

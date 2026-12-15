@@ -6,7 +6,8 @@
 import { CLOUD_ENABLED } from '../config';
 import { useSync } from '../sync';
 import { useStore, useUI } from '../store';
-import { circleApi, INVITE_MESSAGES } from './circle';
+import { circleApi, useCircle } from './circle';
+import { dayKeyAt } from './date';
 
 export const hasAccount = () => !CLOUD_ENABLED || !!useSync.getState().session;
 
@@ -36,32 +37,55 @@ export function afterSignIn() {
   void sendJoinRequest();
 }
 
-// ---------- Invite links: /?join=<user id>&from=<first name> ----------
+// ---------- Invite links: /?c=<token> joins one circle (like a WhatsApp group link) ----------
 
 const JOIN_KEY = 'sky-join';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN = /^[0-9a-f]{32}$/;
 
 export interface JoinInvite {
-  id: string;
-  from: string;
+  token: string;
+  /** Filled in from the server: who shared it and the circle's name */
+  from?: string;
+  circle?: string;
 }
 
-/** The link a friend opens to join you. */
-export const inviteLink = (myId: string, myName: string) =>
-  `${location.origin}/?join=${myId}&from=${encodeURIComponent(myName.slice(0, 30))}`;
+/** The link a friend opens to join this circle. */
+export const inviteLink = (token: string) => `${location.origin}/?c=${token}`;
+
+const save = (j: JoinInvite | null) => {
+  try {
+    if (j) localStorage.setItem(JOIN_KEY, JSON.stringify(j));
+    else localStorage.removeItem(JOIN_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+  window.dispatchEvent(new Event('sky-join'));
+};
 
 /** Read an invite from the address (once, at start), keep it until it's used, and tidy the address. */
 export function captureJoinLink() {
   try {
     const q = new URLSearchParams(location.search);
-    const id = q.get('join');
-    if (!id) return;
-    q.delete('join');
-    const from = (q.get('from') ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 30) || 'A friend';
-    q.delete('from');
+    const token = q.get('c');
+    if (!token) return;
+    q.delete('c');
     const rest = q.toString();
     history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
-    if (UUID.test(id)) localStorage.setItem(JOIN_KEY, JSON.stringify({ id, from } satisfies JoinInvite));
+    if (!TOKEN.test(token)) return;
+    save({ token });
+    // Who invited you and to which circle (shown before you have an account).
+    void circleApi.linkInfo(token).then(
+      (info) => {
+        if (pendingJoin()?.token !== token) return;
+        if (info.status !== 'ok') {
+          save(null);
+          useUI.getState().showToast(LINK_MESSAGES[info.status] ?? 'That invite link no longer works', { tone: 'miss' });
+          return;
+        }
+        save({ token, from: info.from, circle: info.circle });
+      },
+      () => {},
+    );
   } catch {
     /* storage unavailable */
   }
@@ -70,26 +94,27 @@ export function captureJoinLink() {
 export function pendingJoin(): JoinInvite | null {
   try {
     const v = JSON.parse(localStorage.getItem(JOIN_KEY) ?? 'null') as JoinInvite | null;
-    return v && UUID.test(v.id) ? v : null;
+    return v && TOKEN.test(v.token) ? v : null;
   } catch {
     return null;
   }
 }
 
-export function dropJoin() {
-  try {
-    localStorage.removeItem(JOIN_KEY);
-  } catch {
-    /* ignore */
-  }
-}
+export const dropJoin = () => save(null);
 
-/** Ask the friend who shared the link to be in a circle together. */
+const LINK_MESSAGES: Record<string, string> = {
+  expired: 'That invite link has expired. Ask your friend for a new one.',
+  invalid: 'That invite link no longer works. Ask your friend for a new one.',
+  full: 'That circle is full (6 people).',
+  too_many: "You're already in 5 circles.",
+};
+
+/** Join the circle behind the link; without an account, make one first. */
 export function joinFromInvite(j: JoinInvite) {
   if (hasAccount()) return void sendJoinRequest();
   useUI.getState().openAuth({
     mode: 'signup',
-    reason: `Make a free account to keep habits with ${j.from}. Everything you have logged so far comes with you.`,
+    reason: `Make a free account to join ${j.from ?? 'your friend'}${j.circle ? ` in “${j.circle}”` : ''}. Everything you have logged so far comes with you.`,
     then: 'circle',
   });
 }
@@ -100,18 +125,14 @@ async function sendJoinRequest() {
   if (!j || sending || !hasAccount()) return;
   sending = true;
   try {
-    const r = await circleApi.invite(null, j.id);
+    const r = await circleApi.joinLink(j.token);
     dropJoin();
-    if (r === 'self') return;
-    openCircle();
+    const ok = r === 'joined' || r === 'already_member';
+    if (ok) openCircle();
     useUI
       .getState()
-      .showToast(
-        r === 'invited' || r === 'already_invited' || r === 'already_member'
-          ? `Request sent to ${j.from}. You'll be in a circle once they accept.`
-          : (INVITE_MESSAGES[r] ?? r),
-        { tone: r === 'invited' || r === 'already_invited' || r === 'already_member' ? 'habit' : 'miss' },
-      );
+      .showToast(ok ? `🎉 You're in${j.circle ? ` “${j.circle}”` : ' the circle'}` : (LINK_MESSAGES[r] ?? r), { tone: ok ? 'habit' : 'miss' });
+    if (ok) void useCircle.getState().refresh(dayKeyAt(new Date()));
   } catch {
     /* offline — the invite stays saved and is tried again next time */
   } finally {
