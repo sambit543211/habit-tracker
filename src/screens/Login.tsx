@@ -14,9 +14,20 @@ const validEmail = (e: string) => /^\S+@\S+\.\S+$/.test(e);
  * Home Screen app). An email-code option is kept for later, once a
  * dedicated email service is connected.
  */
-export function Login() {
+export function Login({
+  reason,
+  initialMode,
+  onClose,
+}: {
+  /** Why an account helps right now (e.g. adding friends) */
+  reason?: string;
+  initialMode?: 'signin' | 'signup';
+  /** Back to the app without signing in */
+  onClose?: () => void;
+} = {}) {
   // First visit on this device → "Create account"; anyone who has signed in here before → "Sign in".
   const [mode, setMode] = useState<Mode>(() => {
+    if (initialMode) return initialMode;
     try {
       return localStorage.getItem('keep-returning') ? 'signin' : 'signup';
     } catch {
@@ -113,6 +124,7 @@ export function Login() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-[max(env(safe-area-inset-top),32px)] pb-[max(env(safe-area-inset-bottom),24px)]">
+      {onClose && <Back onClick={onClose} label="Not now" />}
       <div className="mt-4 flex justify-center">
         <div className="relative">
           <Ring value={0.78} color="var(--habit)" size={88} stroke={9} />
@@ -140,9 +152,9 @@ export function Login() {
             className="flex flex-1 flex-col"
           >
             <h1 className="mt-6 text-[28px] leading-[1.1] font-bold tracking-[-0.03em]">
-              {mode === 'signup' ? 'Create your account' : 'Welcome back'}
+              {mode === 'signup' ? 'Create your free account' : 'Welcome back'}
             </h1>
-            <p className="mt-2 text-[15px] text-muted">Your habits and plans sync across every device.</p>
+            <p className="mt-2 text-[15px] text-muted">{reason ?? 'Your habits and plans sync across every device.'}</p>
 
             <div className="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1">
               {(['signin', 'signup'] as const).map((m) => (
@@ -197,7 +209,7 @@ export function Login() {
               </button>
             </div>
             {mode === 'signup' && (
-              <p className="mt-2 text-[12.5px] text-faint">Let iPhone suggest a strong password — it's saved to your Keychain automatically.</p>
+              <p className="mt-2 text-[12.5px] text-faint">Let your phone or browser suggest a strong password and save it for you.</p>
             )}
 
             <Notice error={error} info={info} />

@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
-import { lateStart, useStore } from '../store';
+import { lateStart, useStore, useUI } from '../store';
+import { CLOUD_ENABLED } from '../config';
+import { pendingJoin } from '../lib/account';
 import { CheckIcon, PlusIcon } from '../components/icons';
 import { Ring } from '../components/Ring';
 
@@ -28,6 +30,7 @@ export function Onboarding() {
   const [custom, setCustom] = useState('');
   const complete = useStore((s) => s.completeOnboarding);
   const late = lateStart();
+  const [invite] = useState(pendingJoin);
 
   const toggle = (h: { name: string; cue?: string }) =>
     setPicked((p) => (p.some((x) => x.name === h.name) ? p.filter((x) => x.name !== h.name) : [...p, h]));
@@ -62,11 +65,27 @@ export function Onboarding() {
               ))}
             </div>
             <div className="flex-1" />
+            {invite && (
+              <p className="mt-6 rounded-2xl border border-plan/40 bg-plan/10 px-4 py-3 text-[14px] leading-relaxed">
+                👥 <b>{invite.from}</b> invited you. Pick your habits first, then you can join them.
+              </p>
+            )}
             <PrimaryButton onClick={() => setStep(1)}>Get started</PrimaryButton>
+            {CLOUD_ENABLED && (
+              <>
+                <p className="mt-3 text-center text-[13px] text-faint">No account needed. Everything stays on this phone until you choose to sign up.</p>
+                <button
+                  onClick={() => useUI.getState().openAuth({ mode: 'signin' })}
+                  className="mt-1 min-h-11 w-full text-[14px] font-medium text-muted"
+                >
+                  Already have an account? <span className="text-text">Sign in</span>
+                </button>
+              </>
+            )}
           </motion.div>
         ) : (
           <motion.div key="habits" className="flex flex-1 flex-col" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }}>
-            <div className="text-[13px] font-semibold tracking-[0.08em] text-habit uppercase">Step 1 of 1</div>
+            <div className="text-[13px] font-semibold tracking-[0.08em] text-habit uppercase">Last step</div>
             <h1 className="mt-1 text-[30px] leading-tight font-bold tracking-[-0.03em]">Pick your daily habits</h1>
             <p className="mt-2 text-[14.5px] text-muted">
               Start with 2–4. Streaks are strict, so fewer, smaller habits beat an ambitious list you can't keep. You can add triggers later.

@@ -1,11 +1,38 @@
 import { useState } from 'react';
 import { signOut, useSync } from '../sync';
+import { useUI } from '../store';
+import { CLOUD_ENABLED } from '../config';
 
 /** Account + sync status, shown at the bottom of the Habits tab. */
 export function AccountCard() {
   const { session, status, pending } = useSync();
   const [confirm, setConfirm] = useState(false);
-  if (!session) return null;
+  if (!session) {
+    if (!CLOUD_ENABLED) return null;
+    // Using the app without an account: say where the data lives and what an account adds.
+    return (
+      <section className="card mt-2 px-4 py-4">
+        <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">Account</h2>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
+          Your data is saved on this phone only. A free account backs it up, keeps it in sync on your other devices, turns on reminders and lets you add friends.
+        </p>
+        <div className="mt-3 flex gap-2">
+          <button
+            onClick={() => useUI.getState().openAuth({ mode: 'signup', reason: 'Everything you have logged so far comes with you.' })}
+            className="min-h-11 flex-1 rounded-2xl bg-text text-[14.5px] font-semibold text-bg"
+          >
+            Create account
+          </button>
+          <button
+            onClick={() => useUI.getState().openAuth({ mode: 'signin' })}
+            className="min-h-11 flex-1 rounded-2xl border border-line bg-surface-2 text-[14.5px] font-semibold"
+          >
+            Sign in
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   const label =
     status === 'syncing'

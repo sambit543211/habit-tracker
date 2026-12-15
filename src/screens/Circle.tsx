@@ -22,6 +22,7 @@ import { enablePush, pushState, type PushState } from '../lib/push';
 import { shareText } from './Profile';
 import { NUDGE_LINES, activityOf } from '../lib/nudgeLines';
 import { APP_NAME } from '../config';
+import { inviteLink } from '../lib/account';
 
 const QUICK_GOALS: [string, string][] = [
   ['💧', 'Water'],
@@ -453,6 +454,7 @@ export function Circle({ today }: { today: string }) {
         open={adding}
         onClose={() => setAdding(false)}
         members={members}
+        myId={me}
         onInvite={async (id) => {
           const r = (await act(() => circleApi.invite(circle?.id ?? null, id))) as string | undefined;
           if (r) showToast(INVITE_MESSAGES[r] ?? r, { tone: r === 'invited' ? 'habit' : 'miss' });
@@ -614,7 +616,7 @@ function ReactButton({ label, done, aria, onClick }: { label: string; done: bool
   );
 }
 
-function AddFriendSheet({ open, onClose, members, onInvite }: { open: boolean; onClose: () => void; members: CircleMember[]; onInvite: (id: string) => void }) {
+function AddFriendSheet({ open, onClose, members, onInvite, myId }: { open: boolean; onClose: () => void; members: CircleMember[]; onInvite: (id: string) => void; myId?: string }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<{ user_id: string; name: string; email_hint: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -638,7 +640,13 @@ function AddFriendSheet({ open, onClose, members, onInvite }: { open: boolean; o
   return (
     <Sheet open={open} onClose={onClose}>
       <h2 className="text-[22px] font-semibold tracking-[-0.02em]">Add a friend</h2>
-      <p className="mt-1 text-[14px] text-muted">Search people who use {APP_NAME} by name, or type their full email.</p>
+      <p className="mt-1 text-[14px] text-muted">Send your link in WhatsApp. When they open it and sign up, you get their request to accept.</p>
+      <InviteLinkButton myId={myId} />
+      <div className="mt-5 flex items-center gap-3 text-[12.5px] text-faint">
+        <span className="h-px flex-1 bg-line" />
+        Already on {APP_NAME}? Search by name or full email
+        <span className="h-px flex-1 bg-line" />
+      </div>
       <input
         ref={focusNoScroll}
         value={q}
@@ -671,19 +679,29 @@ function AddFriendSheet({ open, onClose, members, onInvite }: { open: boolean; o
         </AnimatePresence>
       </div>
       <p className="mt-2 text-[12.5px] text-faint">Check the email matches before sending — names can repeat.</p>
-      <button
-        onClick={async () => {
-          const me = useStore.getState().profile.name?.trim().split(/\s+/)[0] ?? 'me';
-          const r = await shareText(
-            `Join me on ${APP_NAME} — we can keep each other going on our daily habits 💪\n${location.origin}/\nSign up, then search “${me}” in Circle (or I'll add you).`,
-          );
-          if (r === 'copied') useUI.getState().showToast('Invite copied — paste it in WhatsApp', { tone: 'plan' });
-        }}
-        className="mt-3 min-h-12 w-full rounded-2xl border border-line bg-surface-2 text-[14.5px] font-semibold"
-      >
-        Not on {APP_NAME} yet? Send them an invite
-      </button>
     </Sheet>
+  );
+}
+
+/** The easy way in: a link that brings your friend straight to you, account or not. */
+function InviteLinkButton({ myId }: { myId?: string }) {
+  return (
+    <motion.button
+      whileTap={{ scale: 0.98 }}
+      onClick={async () => {
+        const me = useStore.getState().profile.name?.trim().split(/\s+/)[0] ?? '';
+        const link = myId ? inviteLink(myId, me) : `${location.origin}/`;
+        const r = await shareText(
+          myId
+            ? `Join me on ${APP_NAME}, so we can keep each other going on our daily habits 💪\n${link}`
+            : `Join me on ${APP_NAME}, so we can keep each other going on our daily habits 💪\n${link}\nSign up, then search “${me || 'me'}” in Circle.`,
+        );
+        if (r === 'copied') useUI.getState().showToast('Invite link copied. Paste it in WhatsApp', { tone: 'plan' });
+      }}
+      className="mt-4 min-h-12 w-full rounded-2xl bg-plan text-[15px] font-semibold text-white"
+    >
+      Share my invite link
+    </motion.button>
   );
 }
 

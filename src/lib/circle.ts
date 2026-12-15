@@ -247,6 +247,9 @@ export const useCircle = create<CircleStore>((set, get) => ({
   },
   refresh: async (day) => {
     if (!supabase) return set({ data: withSelection(DEMO, get().selected) });
+    // No account yet (the app works without one): nothing to ask the server.
+    const { data: auth } = await supabase.auth.getSession();
+    if (!auth.session) return set({ data: null, loading: false, error: null });
     set({ loading: true });
     const { data, error } = await supabase.rpc('circle_state_all', { on_day: day });
     set({

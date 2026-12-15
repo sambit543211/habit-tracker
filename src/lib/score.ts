@@ -96,8 +96,9 @@ export function dayStats(data: Data, day: string): DayStats {
 
   const habitPct = habits.length ? credit / habits.length : null;
   const planPct = plans.length ? plansDone / plans.length : null;
-  const score =
-    habitPct !== null && planPct !== null ? (habitPct + planPct) / 2 : (habitPct ?? planPct);
+  // Every promise counts the same: one plan is one item, not half the day.
+  const totalItems = habits.length + plans.length;
+  const score = totalItems ? (credit + plansDone) / totalItems : null;
 
   return {
     habitsTotal: habits.length,

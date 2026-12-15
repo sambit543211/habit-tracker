@@ -4,7 +4,7 @@
 
 | Decision | Choice |
 |---|---|
-| Efficacy score | 50% habit completion + 50% plan completion (falls back to whichever exists) |
+| Efficacy score | Every habit and plan counts equally: (habit credit + plans done) ÷ (habits + plans). Adding one plan no longer halves the day |
 | Unfinished plans | Can be carried forward; still requires a reason; "moved N×" counter |
 | Day cutoff | 2 am |
 | Streaks | Strict — every habit, every day |

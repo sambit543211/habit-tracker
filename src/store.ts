@@ -556,6 +556,17 @@ interface UI {
   openMiss: (t: MissTarget | null) => void;
   setReview: (o: boolean) => void;
   editHabit: (id: string | 'new' | null) => void;
+  /** The sign-in screen, opened on purpose: the app works without an account until you want sync or friends. */
+  auth: AuthAsk | null;
+  openAuth: (a: AuthAsk | null) => void;
+}
+
+export interface AuthAsk {
+  mode?: 'signin' | 'signup';
+  /** One line on why an account helps right now */
+  reason?: string;
+  /** What to open once signed in */
+  then?: 'circle';
 }
 
 export type Mode = 'habits' | 'money' | 'brief';
@@ -604,4 +615,6 @@ export const useUI = create<UI>()((set) => ({
   openMiss: (missTarget) => set({ missTarget }),
   setReview: (reviewOpen) => set({ reviewOpen }),
   editHabit: (editingHabit) => set({ editingHabit }),
+  auth: null,
+  openAuth: (auth) => set({ auth }),
 }));
