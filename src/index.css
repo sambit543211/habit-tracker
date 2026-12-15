@@ -166,7 +166,17 @@ textarea {
 }
 
 .safe-top {
-  padding-top: max(env(safe-area-inset-top), 12px);
+  padding-top: calc(env(safe-area-inset-top) + 10px);
+}
+
+/* Solid strip behind the status bar and Dynamic Island: scrolled content never shows (or blurs) around it. */
+.status-cover {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+  z-index: 35;
+  pointer-events: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
