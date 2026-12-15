@@ -28,20 +28,26 @@ describe('day cutoff', () => {
 });
 
 describe('efficacy score', () => {
-  it('weights habits and plans 50/50', () => {
+  it('counts every habit and plan equally', () => {
     const d = base();
     d.logs['2026-11-02'] = { a: { status: 'done', at: 0 }, b: { status: 'done', at: 0 } };
     d.plans = [plan('2026-11-02', 'done'), plan('2026-11-02', 'pending'), plan('2026-11-02', 'missed'), plan('2026-11-02', 'carried')];
     const s = dayStats(d, '2026-11-02');
     expect(s.habitPct).toBe(1);
     expect(s.planPct).toBe(0.25);
-    expect(s.score).toBeCloseTo(0.625);
+    expect(s.score).toBeCloseTo(3 / 6); // 2 habits + 1 plan done, of 6 items
     expect(s.plansMissed).toBe(2); // carried counts as not done
   });
   it('falls back to habits only when there are no plans', () => {
     const d = base();
     d.logs['2026-11-02'] = { a: { status: 'done', at: 0 } };
     expect(dayStats(d, '2026-11-02').score).toBe(0.5);
+  });
+  it('adding one plan does not halve the score', () => {
+    const d = base();
+    d.logs['2026-11-02'] = { a: { status: 'done', at: 0 } };
+    d.plans = [plan('2026-11-02', 'pending')];
+    expect(dayStats(d, '2026-11-02').score).toBeCloseTo(1 / 3);
   });
 });
 

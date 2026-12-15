@@ -33,6 +33,10 @@ import { Login } from './screens/Login';
 import { Ring } from './components/Ring';
 import { useSync } from './sync';
 import { CLOUD_ENABLED } from './config';
+import { afterSignIn, captureJoinLink } from './lib/account';
+
+// An invite link (?join=…) is read before anything else tidies the address.
+captureJoinLink();
 
 export default function App() {
   const onboarded = useStore((s) => s.onboarded);
@@ -80,10 +84,20 @@ export default function App() {
   }, [today, ready, planCount]);
   const hasName = useStore((s) => !!s.profile.name);
   const session = useSync((s) => s.session);
+  const synced = useSync((s) => !!s.lastSynced || s.status === 'offline' || s.status === 'error');
+  const auth = useUI((s) => s.auth);
+  const openAuth = useUI((s) => s.openAuth);
+  // Signed in (and this device's data merged with the account): finish what sign-in was opened for.
+  useEffect(() => {
+    if (CLOUD_ENABLED && session && synced && hasName) afterSignIn();
+  }, [session, synced, hasName]);
 
+  // No sign-up wall: the app works on this phone, and an account is asked for only when it's needed.
   if (CLOUD_ENABLED && !ready) return <Splash />;
-  if (CLOUD_ENABLED && !session) return <Login />;
-  if (CLOUD_ENABLED && !hasName) return <NamePrompt />;
+  if (CLOUD_ENABLED && !session && auth)
+    return <Login reason={auth.reason} initialMode={auth.mode} onClose={() => openAuth(null)} />;
+  if (CLOUD_ENABLED && session && auth && !synced) return <Splash />;
+  if (CLOUD_ENABLED && session && !hasName) return <NamePrompt />;
   if (!onboarded) return <Onboarding />;
 
   if (quick)

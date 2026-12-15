@@ -30,7 +30,7 @@ const SWIPE = 84;
 
 /**
  * A trackable item. Tap the circle (or the text, when there's nothing to open) to complete,
- * swipe right to complete, swipe left to log a miss. Tap a resolved circle to undo.
+ * swipe right to complete, swipe left (or tap ✕) to log a miss. Tap a resolved circle to undo.
  */
 export function ItemRow({ title, subtitle, status, accent, leading, trailing, onDone, onMiss, onUndo, onOpen, compact, badge, tint }: ItemRowProps) {
   const x = useMotionValue(0);
@@ -111,7 +111,7 @@ export function ItemRow({ title, subtitle, status, accent, leading, trailing, on
             : {}),
         }}
         className={`relative flex border border-line bg-surface ${
-          compact ? 'min-h-[54px] items-start gap-2 rounded-2xl py-2.5 pr-2.5 pl-2.5' : 'min-h-[64px] items-center gap-3.5 rounded-[20px] px-4 py-3'
+          compact ? `min-h-[54px] items-start gap-2 rounded-2xl py-2.5 pl-2.5 ${pending ? 'pr-6' : 'pr-2.5'}` : 'min-h-[64px] items-center gap-3.5 rounded-[20px] px-4 py-3'
         }`}
       >
         {flash > 0 && (
@@ -149,6 +149,22 @@ export function ItemRow({ title, subtitle, status, accent, leading, trailing, on
           {badge && <div className="mt-1">{badge}</div>}
         </div>
         {trailing}
+        {/* Swiping left isn't something people guess, so "didn't do it" also has a visible button. */}
+        {pending && (
+          <button
+            type="button"
+            aria-label={`Didn't do ${title}`}
+            title="Didn't do it"
+            onClick={(e) => {
+              e.stopPropagation();
+              haptic(8);
+              onMiss();
+            }}
+            className={`grid shrink-0 place-items-center rounded-full text-faint transition-colors hover:text-miss active:text-miss ${compact ? 'absolute top-1 right-1 size-7 text-[12px]' : '-mr-2 size-9 text-[15px]'}`}
+          >
+            ✕
+          </button>
+        )}
       </motion.div>
     </motion.li>
   );

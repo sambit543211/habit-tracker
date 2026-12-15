@@ -247,6 +247,9 @@ export const useCircle = create<CircleStore>((set, get) => ({
   },
   refresh: async (day) => {
     if (!supabase) return set({ data: withSelection(DEMO, get().selected) });
+    // No account yet (the app works without one): nothing to ask the server.
+    const { data: auth } = await supabase.auth.getSession();
+    if (!auth.session) return set({ data: null, loading: false, error: null });
     set({ loading: true });
     const { data, error } = await supabase.rpc('circle_state_all', { on_day: day });
     set({
@@ -303,6 +306,14 @@ export const circleApi = {
     rpc<string>('circle_react', { to_whom: to, goal, on_day: day, reaction: kind, msg }),
   /** Nudge everyone in the goal who hasn't done it today; returns how many. */
   nudgeAll: (goal: string, day: string, msg: string | null = null) => rpc<number>('circle_nudge_all', { goal, on_day: day, msg }),
+  /** The circle's invite link token (circle null = start a new circle). reset = old links stop working. */
+  linkToken: (circle: string | null, reset = false) =>
+    rpc<{ token: string; circle: string; expires: string }>('circle_link_token', { c: circle, reset }),
+  /** Works without an account: who shared the link and which circle it joins. */
+  linkInfo: (token: string) =>
+    rpc<{ status: 'ok' | 'expired' | 'invalid' | 'full'; circle?: string; from?: string; size?: number }>('circle_link_info', { t: token }),
+  /** 'joined' | 'already_member' | 'expired' | 'invalid' | 'full' | 'too_many' */
+  joinLink: (token: string) => rpc<string>('circle_join_link', { t: token }),
 };
 
 export const INVITE_MESSAGES: Record<string, string> = {

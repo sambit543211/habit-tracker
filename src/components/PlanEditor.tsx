@@ -109,7 +109,13 @@ export function PlanEditor() {
     const twin = existing
       ? undefined
       : useStore.getState().plans.find((x) => x.day === target && x.status === 'pending' && x.title.trim().toLowerCase() === t.toLowerCase());
-    if (existing) updatePlan(existing.id, details);
+    if (existing) {
+      updatePlan(existing.id, details);
+      if (day && day !== existing.day) {
+        useStore.getState().movePlan(existing.id, day);
+        useUI.getState().showToast(`Moved to ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}`, { tone: 'plan' });
+      }
+    }
     else if (twin) {
       updatePlan(twin.id, { ...details, must: must || twin.must, note: details.note ?? twin.note });
       useUI.getState().showToast(`“${twin.title}” was already on the list — updated it`, { tone: 'plan' });
@@ -118,6 +124,8 @@ export function PlanEditor() {
       // Opened from today's list but saved for tomorrow (late evening): say where it went, it won't show here.
       const asked = targetRef && 'day' in targetRef ? targetRef.day : undefined;
       if (asked === today && target === tomorrow && !afterMidnight) useUI.getState().showToast(`Added to tomorrow · ${t}`, { tone: 'plan' });
+      else if (asked !== target && target > tomorrow)
+        useUI.getState().showToast(`Added to ${formatDay(target, { weekday: 'short', day: 'numeric', month: 'short' })} · ${t}`, { tone: 'plan' });
     }
     // Repeating: make the next copies right away (today / tomorrow).
     if (repeat.length) useStore.getState().makeRepeats([today, tomorrow]);
@@ -130,12 +138,24 @@ export function PlanEditor() {
     `rounded-full border px-3.5 py-2 text-[13.5px] font-medium transition-colors ${on ? 'border-plan bg-plan/15 text-text' : 'border-line bg-surface-2 text-muted'}`;
   const timed = !!start;
   const end = timed ? fromMin(toMin(start) + Math.max(15, duration)) : '';
+  const shortDate = (d: string) => formatDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
   const dayName = (d: string) =>
-    afterMidnight ? (d === today ? 'Tonight' : `Today · ${formatDay(d, { weekday: 'short' })}`) : d === today ? 'Today' : 'Tomorrow';
-  const addLabel = (d: string) => (afterMidnight ? (d === today ? 'tonight' : 'today') : d === tomorrow ? 'tomorrow' : d === today ? 'today' : 'plan');
+    d !== today && d !== tomorrow
+      ? shortDate(d)
+      : afterMidnight
+        ? d === today
+          ? 'Tonight'
+          : `Today · ${formatDay(d, { weekday: 'short' })}`
+        : d === today
+          ? 'Today'
+          : 'Tomorrow';
+  const addLabel = (d: string) =>
+    d !== today && d !== tomorrow ? shortDate(d) : afterMidnight ? (d === today ? 'tonight' : 'today') : d === tomorrow ? 'tomorrow' : 'today';
 
   const isNew = !existing;
-  const canSwitchDay = isNew && (day === today || day === tomorrow);
+  // Any day from today on: today, tomorrow or a date you pick (done plans stay where they were done).
+  const canSwitchDay = isNew || existing?.status === 'pending';
+  const later = !!day && day !== today && day !== tomorrow;
   const detailSummary = [
     !timed && remindAt ? `⏰ ${fmtTime(remindAt)}` : null,
     repeat.length ? `🔁 ${repeatLabel(repeat)}` : null,
@@ -154,7 +174,8 @@ export function PlanEditor() {
       >
         <h2 className="text-[24px] leading-tight font-bold tracking-[-0.02em]">{isNew ? 'New plan' : 'Edit plan'}</h2>
         {canSwitchDay ? (
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1" role="radiogroup" aria-label="Day">
+          <>
+          <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1" role="radiogroup" aria-label="Day">
             {[today, tomorrow].map((d) => (
               <button
                 type="button"
@@ -168,7 +189,26 @@ export function PlanEditor() {
                 <span className="relative">{dayName(d)}</span>
               </button>
             ))}
+            {/* A later date: the native date picker, so it feels like the phone's own calendar */}
+            <label
+              className={`relative flex min-h-10 cursor-pointer items-center justify-center rounded-xl text-[14px] font-medium ${later ? 'text-text' : 'text-muted'}`}
+            >
+              {later && <motion.span layoutId="plan-editor-day" className="absolute inset-0 rounded-xl bg-surface shadow-sm" />}
+              <span className="relative">{later ? formatDay(day, { weekday: 'short', day: 'numeric' }) : '📅 Pick date'}</span>
+              <input
+                type="date"
+                aria-label="Pick a date"
+                min={today}
+                value={day || ''}
+                onChange={(e) => e.target.value && setDay(e.target.value < today ? today : e.target.value)}
+                className="absolute inset-0 opacity-0"
+              />
+            </label>
           </div>
+          {later && (
+            <p className="mt-1.5 px-1 text-[13px] font-medium text-plan">{formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          )}
+          </>
         ) : (
           <p className="mt-1 text-[14px] font-medium text-plan">{day ? formatDay(day, { weekday: 'long', day: 'numeric', month: 'short' }) : ''}</p>
         )}

@@ -10,6 +10,7 @@ import { haptic } from '../lib/feedback';
 import { receiptsAvailable, receiptUrl, removeReceipt, stamp, uploadReceipt } from '../lib/receipts';
 import type { MoneyCategory } from '../types';
 import { NewCategoryTile } from './CategoryPicker';
+import { useSync } from '../sync';
 
 /** "120+45-5" → 160 (only + and −, like a shop calculator). NaN when unfinished. */
 export function evalAmount(expr: string) {
@@ -30,6 +31,8 @@ export function ExpenseSheet({ today }: { today: string }) {
   const money = moneyOf(useStore((s) => s.profile.money));
   const { addExpense, updateExpense, removeExpense, setMoney } = useStore();
   const showToast = useUI((s) => s.showToast);
+  // Receipts are stored in the cloud, so they need an account.
+  const signedIn = useSync((s) => !!s.session);
   const editing = target && target !== 'new' ? expenses.find((e) => e.id === target) : undefined;
 
   const [expr, setExpr] = useState('');
@@ -105,6 +108,8 @@ export function ExpenseSheet({ today }: { today: string }) {
     if (!(value > 0 && value < 10_000_000)) {
       setShake((n) => n + 1);
       haptic([10, 40, 10]);
+      // A shake alone is easy to miss: say what's needed.
+      useUI.getState().showToast(value > 0 ? 'That amount looks too big' : 'Type the amount first, then pick a category', { tone: 'miss' });
       return;
     }
     if (!cat) return;
@@ -216,7 +221,7 @@ export function ExpenseSheet({ today }: { today: string }) {
               </button>
             ))}
           </div>
-          {receiptsAvailable && (
+          {receiptsAvailable && signedIn && (
             <>
               <input
                 ref={fileRef}

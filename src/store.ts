@@ -120,6 +120,8 @@ interface Store extends Data {
 
   addPlan: (day: string, title: string, must: boolean, details?: PlanDetails) => string;
   updatePlan: (id: string, details: PlanDetails) => void;
+  /** Move a plan to another day (any future date). */
+  movePlan: (id: string, day: string) => void;
   deletePlan: (id: string) => void;
   /** Put a deleted plan back (undo) */
   restorePlan: (plan: Plan) => void;
@@ -330,6 +332,7 @@ export const useStore = create<Store>()(
       },
 
       updatePlan: (id, details) => set((s) => ({ plans: updatePlan(s.plans, id, details) })),
+      movePlan: (id, day) => set((s) => ({ plans: updatePlan(s.plans, id, { day }) })),
 
       deletePlan: (id) => set((s) => ({ plans: s.plans.filter((p) => p.id !== id) })),
       restorePlan: (plan) => set((s) => ({ plans: s.plans.some((p) => p.id === plan.id) ? s.plans : [...s.plans, plan] })),
@@ -556,6 +559,17 @@ interface UI {
   openMiss: (t: MissTarget | null) => void;
   setReview: (o: boolean) => void;
   editHabit: (id: string | 'new' | null) => void;
+  /** The sign-in screen, opened on purpose: the app works without an account until you want sync or friends. */
+  auth: AuthAsk | null;
+  openAuth: (a: AuthAsk | null) => void;
+}
+
+export interface AuthAsk {
+  mode?: 'signin' | 'signup';
+  /** One line on why an account helps right now */
+  reason?: string;
+  /** What to open once signed in */
+  then?: 'circle';
 }
 
 export type Mode = 'habits' | 'money' | 'brief';
@@ -604,4 +618,6 @@ export const useUI = create<UI>()((set) => ({
   openMiss: (missTarget) => set({ missTarget }),
   setReview: (reviewOpen) => set({ reviewOpen }),
   editHabit: (editingHabit) => set({ editingHabit }),
+  auth: null,
+  openAuth: (auth) => set({ auth }),
 }));

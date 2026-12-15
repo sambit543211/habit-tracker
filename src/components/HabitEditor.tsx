@@ -8,6 +8,8 @@ import { comboName } from '../lib/parts';
 import { fmtTime } from '../lib/time';
 import { enablePush, pushState, type PushState } from '../lib/push';
 import { haptic } from '../lib/feedback';
+import { useSync } from '../sync';
+import { CLOUD_ENABLED } from '../config';
 
 export function HabitEditor() {
   const editing = useUI((s) => s.editingHabit);
@@ -208,6 +210,7 @@ function RemindTimes({ times, setTimes, open }: { times: string[]; setTimes: (t:
   const remindersOn = useStore((s) => s.reminders.enabled);
   const setReminders = useStore((s) => s.setReminders);
   const [push, setPush] = useState<PushState | null>(null);
+  const signedIn = useSync((s) => !!s.session) || !CLOUD_ENABLED;
   useEffect(() => {
     if (open) void pushState().then(setPush);
   }, [open]);
@@ -286,7 +289,18 @@ function RemindTimes({ times, setTimes, open }: { times: string[]; setTimes: (t:
           </button>
         </div>
       )}
-      {times.length > 0 && remindersOn && push && push !== 'on' && (
+      {times.length > 0 && remindersOn && !signedIn && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-gold/40 bg-gold/10 px-3 py-2 text-[13px]">
+          <span>🔔 Reminders are sent by our server, so they need a free account.</span>
+          <button
+            onClick={() => useUI.getState().openAuth({ mode: 'signup', reason: 'Reminders need an account. Everything you have logged so far comes with you.' })}
+            className="min-h-9 shrink-0 rounded-full bg-gold px-3 text-[13px] font-semibold text-black/80"
+          >
+            Sign up
+          </button>
+        </div>
+      )}
+      {times.length > 0 && remindersOn && signedIn && push && push !== 'on' && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-gold/40 bg-gold/10 px-3 py-2 text-[13px]">
           <span>
             {push === 'needs-install'

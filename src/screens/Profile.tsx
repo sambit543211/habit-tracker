@@ -14,6 +14,7 @@ import { fmtDuration, weekStart, windowLength } from '../lib/time';
 import { achievements, levelFor, weekSummary, weeklyQuest } from '../lib/game';
 import { Switch } from '../components/Switch';
 import { SmsGuide } from '../components/SmsGuide';
+import { startCircle } from '../lib/account';
 
 /** Share text via the iOS share sheet, falling back to the clipboard. */
 export async function shareText(text: string): Promise<'shared' | 'copied' | 'failed'> {
@@ -321,8 +322,8 @@ export function Profile({ today }: { today: string }) {
             <Switch
               on={!!profile.circle}
               onChange={(v) => {
-                setProfile({ circle: v });
-                if (v) useUI.getState().setTab('circle');
+                if (v) return startCircle(); // asks for an account first if there isn't one
+                setProfile({ circle: false });
               }}
               label="Circle mode"
             />

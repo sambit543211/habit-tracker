@@ -16,6 +16,8 @@ import { greeting, sinceWake, toMin } from '../lib/time';
 import { pace } from '../lib/game';
 import { fmtElapsed, fmtLife, quitStats, todayWin } from '../lib/quit';
 import { bestGroupStreak, circleScore, nudgesForMe, useCircle } from '../lib/circle';
+import { dropJoin, joinFromInvite, pendingJoin, startCircle } from '../lib/account';
+import { useSync } from '../sync';
 
 export function Today({ today, hour }: { today: string; hour: number }) {
   const data = useData();
@@ -91,7 +93,13 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   const pendingInvite = invites > 0;
   const nudges = nudgesForMe(circleData);
   const markHabit = useStore((s) => s.markHabit);
-  const setProfile = useStore((s) => s.setProfile);
+  const [join, setJoin] = useState(pendingJoin);
+  useEffect(() => {
+    const on = () => setJoin(pendingJoin());
+    window.addEventListener('sky-join', on);
+    return () => window.removeEventListener('sky-join', on);
+  }, []);
+  const signedIn = useSync((s) => !!s.session);
   const [promoHidden, setPromoHidden] = useState(() => {
     try {
       return !!localStorage.getItem('keep-circle-promo');
@@ -325,7 +333,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           >
             Tap a habit when it's done
             <span className="text-faint">·</span>
-            <span className="font-semibold text-miss">← swipe</span> if you didn't
+            tap <span className="font-semibold text-miss">✕</span> if you didn't
           </motion.div>
         )}
       </AnimatePresence>
@@ -396,18 +404,28 @@ export function Today({ today, hour }: { today: string; hour: number }) {
         </section>
       </div>
 
+      {/* Opened a friend's invite link: one tap to join them (an account is made on the way) */}
+      {join && !signedIn && (
+        <Banner
+          key="join"
+          tone="plan"
+          icon={<span className="text-[16px]">👥</span>}
+          title={`${join.from ?? 'A friend'} invited you${join.circle ? ` to “${join.circle}”` : ''}`}
+          text="Keep habits together: shared goals, a group streak, cheers and nudges."
+          onClick={() => joinFromInvite(join)}
+          onDismiss={dropJoin}
+        />
+      )}
+
       {/* Circle is the social part of the app — offer it from day 2 to people who haven't tried it */}
-      {!circleOn && !pendingInvite && !!startDay && startDay < today && !promoHidden && (
+      {!circleOn && !pendingInvite && !join && !!startDay && startDay < today && !promoHidden && (
         <Banner
           key="circle-promo"
           tone="plan"
           icon={<span className="text-[16px]">👥</span>}
           title="Do it with a friend"
           text="Share a habit, nudge each other, keep a streak together."
-          onClick={() => {
-            setProfile({ circle: true });
-            setTab('circle');
-          }}
+          onClick={startCircle}
           onDismiss={() => {
             try {
               localStorage.setItem('keep-circle-promo', '1');
@@ -468,8 +486,8 @@ function nudge(s: ReturnType<typeof dayStats>) {
   if (!total) return 'Add a habit or a plan to start.';
   if (s.pending === 0) return s.score === 1 ? 'Perfect day. Every promise kept ✨' : 'Day closed. All accounted for.';
   if (s.pending === 1) return 'One left. Finish strong.';
-  if (s.pending <= 3) return `${s.pending} left — you're close.`;
   if (s.habitsDone + s.plansDone === 0) return `${s.pending} promises. Start with the easiest.`;
+  if (s.pending <= 3) return `${s.pending} left — you're close.`;
   return `${s.pending} to go. Keep the momentum.`;
 }
 
