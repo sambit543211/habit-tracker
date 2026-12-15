@@ -333,7 +333,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           >
             Tap a habit when it's done
             <span className="text-faint">·</span>
-            <span className="font-semibold text-miss">← swipe</span> if you didn't
+            tap <span className="font-semibold text-miss">✕</span> if you didn't
           </motion.div>
         )}
       </AnimatePresence>

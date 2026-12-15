@@ -62,18 +62,21 @@ function SummaryBar({ expenses, month, today, budget }: { expenses: Expense[]; m
   const spent = sum(expenses.filter((e) => monthOf(e.day) === month));
   const isNow = month === monthOf(today);
   const daysIn = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
-  const daysSoFar = isNow ? Number(today.slice(8)) : daysIn;
+  // Days you've actually been tracking this month: someone who starts on the 15th shouldn't have their average split over 15 days.
+  const firstDay = expenses.reduce((m, e) => (e.day < m ? e.day : m), today);
+  const startDay = monthOf(firstDay) === month ? Number(firstDay.slice(8)) : 1;
+  const daysSoFar = isNow ? Math.max(1, Number(today.slice(8)) - startDay + 1) : daysIn;
   const left = Math.round((budget - spent) * 100) / 100;
   const used = budget ? spent / budget : 0;
-  const ahead = isNow && budget > 0 && used > daysSoFar / daysIn + 0.05;
+  const ahead = isNow && budget > 0 && used > Number(today.slice(8)) / daysIn + 0.05;
   const cols: [string, string, string | undefined, (() => void)?][] = budget
     ? [
-        ['Spent', inr(spent), 'var(--miss)'],
+        ['Spent', inr(spent), spent > 0 ? 'var(--miss)' : undefined],
         ['Budget', inr(budget), 'var(--plan)', () => setTab('budget')],
         [left < 0 ? 'Over' : 'Left', inr(Math.abs(left)), left < 0 ? 'var(--miss)' : ahead ? 'var(--part)' : 'var(--habit)'],
       ]
     : [
-        ['Spent', inr(spent), 'var(--miss)'],
+        ['Spent', inr(spent), spent > 0 ? 'var(--miss)' : undefined],
         [isNow ? 'Today' : 'Days', isNow ? inr(sum(expenses.filter((e) => e.day === today))) : String(daysIn), undefined],
         ['Per day', inr(Math.round(spent / Math.max(1, daysSoFar))), undefined],
       ];
@@ -326,6 +329,8 @@ export function MoneyDaily({ today }: { today: string }) {
   const [month, setMonth] = useState(monthOf(today));
   const [show, setShow] = useState<'all' | 'mine' | 'bank'>('all');
   const [view, setView] = useState<MoneyView>('daily');
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
   // Monthly favourites (rent, subscriptions) add themselves once their day comes.
   useEffect(() => {
     const due = dueRepeats(money, expenses, today);
@@ -345,8 +350,13 @@ export function MoneyDaily({ today }: { today: string }) {
   const cat = (id?: string) => money.categories.find((c) => c.id === id);
 
   // Everything you've logged this month (incl. "don't count"), filtered by where it came from.
+  // Search looks across every month: "what did I pay the plumber in October?"
+  const q = query.trim().toLowerCase();
+  const matches = (e: Expense) =>
+    !q ||
+    [e.note, e.payee && niceName(e.payee), cat(e.category)?.name, String(e.amount), e.mode].some((t) => t && t.toLowerCase().includes(q));
   const listed = expenses.filter(
-    (e) => monthOf(e.day) === month && (e.category || e.excluded) && (show === 'all' || (show === 'bank' ? e.source === 'sms' : e.source !== 'sms')),
+    (e) => (q ? true : monthOf(e.day) === month) && (e.category || e.excluded) && (show === 'all' || (show === 'bank' ? e.source === 'sms' : e.source !== 'sms')) && matches(e),
   );
   const toSort = expenses.filter((e) => !e.category && !e.excluded).sort((a, b) => b.at - a.at);
   const pairs = samePaymentPairs(expenses).filter((p) => !dismissed.includes(`${p.mine.id}|${p.bank.id}`));
@@ -530,12 +540,43 @@ export function MoneyDaily({ today }: { today: string }) {
               </button>
             ))}
           </div>
-          <PasteSms today={today} />
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                setSearching((v) => !v);
+                setQuery('');
+              }}
+              aria-label={searching ? 'Close search' : 'Search spends'}
+              aria-pressed={searching}
+              className={`grid size-8 place-items-center rounded-full text-[14px] ${searching ? 'bg-plan text-white' : 'bg-surface-2'}`}
+            >
+              {searching ? '✕' : '🔍'}
+            </button>
+            <PasteSms today={today} />
+          </div>
+        </div>
+      )}
+      {view === 'daily' && searching && (
+        <div>
+          <input
+            autoFocus
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search note, shop, category or amount"
+            aria-label="Search spends"
+            className="min-h-11 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none focus:border-plan"
+          />
+          {q && (
+            <p className="mt-1.5 px-1 text-[12.5px] text-muted">
+              {listed.length ? `${listed.length} found across all months · ${inr(sum(listed.filter((e) => !e.excluded)))}` : 'Nothing matches that yet.'}
+            </p>
+          )}
         </div>
       )}
 
       {view === 'daily' &&
-        (days.length === 0 ? (
+        (days.length === 0 && !q ? (
           <div className="rounded-[20px] border border-dashed border-line-strong/50 px-5 py-8 text-center">
             <div className="text-[15px] font-medium">No spends logged{month === monthOf(today) ? ' yet' : ''}</div>
             <p className="mt-1 text-[13.5px] text-muted">Tap + or say “Hey Siri, Sky — 25 rupees groceries”.</p>
@@ -803,6 +844,8 @@ export function MoneyBudget({ today }: { today: string }) {
 
       <ModesCard modes={money.modes} onChange={(modes) => setMoney({ modes })} />
 
+      <ExportCard />
+
       <CategorySheet
         target={editing}
         onClose={() => setEditing(null)}
@@ -1026,5 +1069,38 @@ function CategorySheet({
         </button>
       )}
     </Sheet>
+  );
+}
+
+/** Your spends as a CSV file (opens in Excel / Google Sheets), for taxes, a CA, or just a backup. */
+function ExportCard() {
+  const expenses = useStore((s) => s.expenses);
+  const money = useMoney();
+  const download = () => {
+    const cell = (v: unknown) => {
+      const t = v === undefined || v === null ? '' : String(v);
+      // Quote everything; a leading = + - @ would be read as a formula by spreadsheets.
+      return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+    };
+    const rows = [...expenses]
+      .filter((e) => e.category || e.excluded)
+      .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.at - b.at))
+      .map((e) => [e.day, e.amount, money.categories.find((c) => c.id === e.category)?.name ?? '', e.note ?? '', e.payee ?? '', e.mode ?? '', e.source === 'sms' ? 'Bank SMS' : 'You', e.excluded ? 'No' : 'Yes']);
+    const csv = [['Date', 'Amount', 'Category', 'Note', 'Paid to', 'Mode', 'Logged by', 'Counts'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `spends-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <section className="card px-4 py-4">
+      <div className="text-[15px] font-semibold">⬇ Download your spends</div>
+      <p className="mt-0.5 text-[12.5px] text-muted">Every spend as a spreadsheet file. Opens in Excel or Google Sheets.</p>
+      <button onClick={download} disabled={!expenses.length} className="mt-3 min-h-11 w-full rounded-2xl bg-surface-2 text-[14px] font-semibold disabled:opacity-50">
+        Download CSV
+      </button>
+    </section>
   );
 }

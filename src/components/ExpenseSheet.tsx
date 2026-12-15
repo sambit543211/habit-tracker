@@ -108,6 +108,8 @@ export function ExpenseSheet({ today }: { today: string }) {
     if (!(value > 0 && value < 10_000_000)) {
       setShake((n) => n + 1);
       haptic([10, 40, 10]);
+      // A shake alone is easy to miss: say what's needed.
+      useUI.getState().showToast(value > 0 ? 'That amount looks too big' : 'Type the amount first, then pick a category', { tone: 'miss' });
       return;
     }
     if (!cat) return;

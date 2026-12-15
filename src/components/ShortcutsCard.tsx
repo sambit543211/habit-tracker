@@ -5,6 +5,7 @@ import { useUI } from '../store';
 import { APP_NAME } from '../config';
 import { SIRI_EXAMPLES, SiriGuide } from './SiriGuide';
 import { SmsGuide } from './SmsGuide';
+import { isIOS } from '../lib/push';
 
 const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const sha256 = async (s: string) =>
@@ -36,6 +37,7 @@ export function ShortcutsCard() {
   const [busy, setBusy] = useState(false);
   const [guide, setGuide] = useState(false);
   const [smsGuide, setSmsGuide] = useState(false);
+  const apple = isIOS() || /Mac/.test(navigator.userAgent);
   const quickUrl = `${location.origin}${location.pathname}#quick`;
 
   const copy = async (text: string, what: string) => {
@@ -84,6 +86,12 @@ export function ShortcutsCard() {
         </div>
       </div>
 
+      {!apple ? (
+        <p className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted">
+          🎙 Voice entry with Siri and auto-logging bank SMS use Apple Shortcuts, so they work on iPhone and iPad only. On this phone, use 📋 Paste SMS on Spends.
+        </p>
+      ) : (
+      <>
       <div className="mt-4 border-t border-line pt-3">
         <div className="text-[15px] font-semibold">🎙 Hey Siri, {APP_NAME}</div>
         <p className="mt-0.5 text-[12.5px] text-muted">Talk normally — Siri adds it to {APP_NAME} and reads back what it did:</p>
@@ -111,6 +119,8 @@ export function ShortcutsCard() {
           Show the steps
         </button>
       </div>
+      </>
+      )}
       <SmsGuide open={smsGuide} onClose={() => setSmsGuide(false)} />
       <SiriGuide open={guide} onClose={() => setGuide(false)} siriKey={key} hasKey={hasKey} onMakeKey={() => void makeKey()} busy={busy} />
     </section>

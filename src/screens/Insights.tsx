@@ -156,7 +156,9 @@ const avg = (xs: (number | null)[]) => {
 function MonthStrip({ data, month, today, startDay }: { data: D; month: string; today: string; startDay?: string }) {
   const days = range(`${month}-01`, `${month}-${String(daysOfMonth(month)).padStart(2, '0')}`).filter((d) => d <= today && (!startDay || d >= startDay));
   const st = days.map((d) => dayStats(data, d));
-  const a = avg(st.map((x) => x.score));
+  // Today isn't over yet: leave it out of the average so a fresh morning doesn't drag it into the red.
+  const closed = days.map((d, i) => (d < today ? st[i].score : null));
+  const a = avg(closed);
   const hd = st.reduce((n, x) => n + x.habitsDone, 0);
   const pd = st.reduce((n, x) => n + x.plansDone, 0);
   const pt = st.reduce((n, x) => n + x.plansTotal, 0);
