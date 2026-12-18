@@ -119,6 +119,39 @@ export function ShortcutsCard() {
           Show the steps
         </button>
       </div>
+      <div className="mt-4 border-t border-line pt-3">
+        <div className="text-[15px] font-semibold">📱 Home Screen widget</div>
+        <p className="mt-0.5 text-[12.5px] text-muted">Today's habits and plans on your Home Screen, synced with {APP_NAME}. Tap it to open {APP_NAME}.</p>
+        <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-[13px] text-muted">
+          <li>
+            Get <a href="https://apps.apple.com/app/scriptable/id1405459188" className="font-semibold text-plan">Scriptable</a> (free) from the App Store.
+          </li>
+          <li>Copy the widget script, open Scriptable, tap <b className="text-text">+</b>, paste it and name it <b className="text-text">{APP_NAME}</b>.</li>
+          <li>Tap ▶ once and paste your {APP_NAME} key when asked. It stays in your phone's Keychain.</li>
+          <li>
+            Home Screen: hold → <b className="text-text">Edit</b> → <b className="text-text">Add Widget</b> → Scriptable → pick a size. Tap the widget → Script: <b className="text-text">{APP_NAME}</b>.
+          </li>
+        </ol>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            onClick={() =>
+              void fetch('/sky-widget.js')
+                .then((r) => (r.ok ? r.text() : Promise.reject()))
+                .then((t) => copy(t, 'Widget script'))
+                .catch(() => showToast("Couldn't load the script — try again", { tone: 'miss' }))
+            }
+            className="min-h-11 rounded-2xl bg-plan text-[14px] font-semibold text-white"
+          >
+            Copy script
+          </button>
+          <button
+            onClick={() => (key ? void copy(key, 'Key') : setGuide(true))}
+            className="min-h-11 rounded-2xl bg-surface-2 text-[14px] font-semibold"
+          >
+            {key ? 'Copy my key' : 'Get my key'}
+          </button>
+        </div>
+      </div>
       </>
       )}
       <SmsGuide open={smsGuide} onClose={() => setSmsGuide(false)} />
