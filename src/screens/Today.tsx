@@ -7,6 +7,7 @@ import { addDays, CUTOFF_HOUR, formatDay, weekday } from '../lib/date';
 import { isEvening } from '../lib/useToday';
 import { AnimatedNumber, Ring } from '../components/Ring';
 import { HabitRows } from '../components/HabitRows';
+import { WeekStrip } from '../components/WeekStrip';
 import { PlanRows } from '../components/PlanRows';
 import { Banner, ColumnHeader, EmptyColumn, SmartEmptyPlans, Tonight } from '../components/TodayParts';
 import { FlameIcon, PlusIcon } from '../components/icons';
@@ -32,15 +33,20 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   const swipeHintSeen = useStore((s) => s.swipeHintSeen);
   const { setTab, setReviewWeek, editPlan, editHabit } = useUI();
 
+  // Tap a past day on the week strip to look at it (or tick something you forgot); today again to come back.
+  const [picked, setPicked] = useState<{ day: string; on: string } | null>(null);
+  const day = picked && picked.on === today ? picked.day : today;
+  const past = day !== today;
   const stats = useMemo(() => dayStats(data, today), [data, today]);
+  const dayView = useMemo(() => (past ? dayStats(data, day) : stats), [data, day, past, stats]);
   const st = useMemo(() => streakFor(data, today, profile), [data, today, profile]);
-  const todayHabits = habitsOn(data, today);
-  const todayPlans = plansOn(data, today);
+  const todayHabits = habitsOn(data, day);
+  const todayPlans = plansOn(data, day);
   const tomorrowCount = plansOn(data, addDays(today, 1)).length;
   // Midnight to 2 am: the app's day hasn't ended, but the calendar has moved on. Plans you add now
   // (for the new day) show here straight away; today's finished ones leave at 2 am.
   const afterMidnight = hour < CUTOFF_HOUR;
-  const nextPlans = afterMidnight ? plansOn(data, addDays(today, 1)) : [];
+  const nextPlans = afterMidnight && !past ? plansOn(data, addDays(today, 1)) : [];
 
   useCelebrations(stats.perfectHabits, stats.score === 1 && stats.pending === 0, today);
 
@@ -48,7 +54,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   // "Fresh start" only means something once you have a past to start fresh from.
   const isFreshStart = (weekday(today) === 1 || today.endsWith('-01')) && freshStartSeen !== today && !!startDay && startDay <= addDays(today, -7);
   const atRisk = !st.todayDone && st.current > 0 && evening;
-  const score = stats.score === null ? 0 : Math.round(stats.score * 100);
+  const score = dayView.score === null ? 0 : Math.round(dayView.score * 100);
   const firstName = profile.name?.split(/\s+/)[0];
   const now = new Date();
   const nowSince = sinceWake(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, profile);
@@ -130,7 +136,7 @@ export function Today({ today, hour }: { today: string; hour: number }) {
   })();
   const addPlan = () => {
     haptic(8);
-    editPlan({ day: today });
+    editPlan({ day });
   };
 
   // After "Start fresh" with day 1 = tomorrow: nothing counts today.
@@ -205,6 +211,14 @@ export function Today({ today, hour }: { today: string; hour: number }) {
         )}
       </header>
 
+      <WeekStrip data={data} today={today} selected={day} onSelect={(d) => setPicked(d === today ? null : { day: d, on: today })} />
+
+      {past && (
+        <button onClick={() => setPicked(null)} className="-mt-1 flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-habit/40 bg-habit/10 text-[13px] font-semibold text-habit">
+          Showing {formatDay(day, { weekday: 'long', day: 'numeric', month: 'short' })} · Back to today →
+        </button>
+      )}
+
       {/* Score card: efficacy + concentric rings */}
       <motion.section
         initial={{ opacity: 0, y: 10 }}
@@ -213,28 +227,28 @@ export function Today({ today, hour }: { today: string; hour: number }) {
         className="card hero relative flex items-center gap-3.5 overflow-hidden px-3.5 py-2.5"
       >
         <div className="relative shrink-0">
-          <Ring value={stats.habitPct} color="var(--habit)" size={58} stroke={7} label={`Habits: ${stats.habitsDone} of ${stats.habitsTotal} done`} />
+          <Ring value={dayView.habitPct} color="var(--habit)" size={58} stroke={7} label={`Habits: ${dayView.habitsDone} of ${dayView.habitsTotal} done`} />
           <div className="absolute inset-[9px]">
-            <Ring value={stats.planPct} color="var(--plan)" size={40} stroke={7} label={`Plans: ${stats.plansDone} of ${stats.plansTotal} done`} />
+            <Ring value={dayView.planPct} color="var(--plan)" size={40} stroke={7} label={`Plans: ${dayView.plansDone} of ${dayView.plansTotal} done`} />
           </div>
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5">
             <AnimatedNumber value={score} className="tabular text-[30px] leading-none font-bold tracking-[-0.04em]" />
-            <span className="text-[14px] font-semibold text-muted">% of today's promises</span>
+            <span className="text-[14px] font-semibold text-muted">{past ? `% on ${formatDay(day, { weekday: 'long' })}` : "% of today's promises"}</span>
           </div>
           <AnimatePresence mode="wait">
             <motion.p
-              key={nudge(stats)}
+              key={past ? day : nudge(dayView)}
               initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -3 }}
               className="mt-0.5 truncate text-[13px] text-muted"
             >
-              {nudge(stats)}
+              {past ? 'Forgot something? Tick it below.' : nudge(dayView)}
             </motion.p>
           </AnimatePresence>
-          {paceText && (
+          {paceText && !past && (
             <p className="mt-0.5 truncate text-[12px] font-medium" style={{ color: paceText.color }}>
               {paceText.text}
             </p>
@@ -344,8 +358,8 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           <ColumnHeader
             title="Habits"
             color="var(--habit)"
-            done={stats.habitsDone}
-            total={stats.habitsTotal}
+            done={dayView.habitsDone}
+            total={dayView.habitsTotal}
             action={
               <motion.button
                 whileTap={{ scale: 0.88 }}
@@ -363,8 +377,8 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           {todayHabits.length ? (
             <HabitRows
               habits={todayHabits}
-              day={today}
-              showTiny={hour >= 18 || hour < 2}
+              day={day}
+              showTiny={!past && (hour >= 18 || hour < 2)}
               compact
             />
           ) : (
@@ -375,8 +389,8 @@ export function Today({ today, hour }: { today: string; hour: number }) {
           <ColumnHeader
             title="Plans"
             color="var(--plan)"
-            done={stats.plansDone}
-            total={stats.plansTotal}
+            done={dayView.plansDone}
+            total={dayView.plansTotal}
             action={
               <motion.button
                 whileTap={{ scale: 0.88 }}

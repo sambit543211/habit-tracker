@@ -39,6 +39,8 @@ export interface Habit {
   perWeek?: number;
   /** Combo habit: 2–3 parts sharing the credit, weights add up to 100 ("Workout 70 + Stretch 30") */
   parts?: HabitPart[];
+  /** Your own icon for the habit; empty = picked from its name */
+  emoji?: string;
 }
 
 export interface HabitPart {
@@ -152,6 +154,10 @@ export interface HabitLog {
   at: number;
   /** Combo habits: ids of the parts done. Any part done = 'done' (streak kept); credit = their weights. */
   parts?: string[];
+  /** How it felt, 1 (awful) – 5 (great), tapped after ticking */
+  mood?: number;
+  /** One line about it */
+  note?: string;
 }
 
 export type PlanStatus = 'pending' | 'done' | 'missed' | 'carried';
@@ -204,6 +210,8 @@ export interface Data {
 
 export interface Expense {
   id: string;
+  /** Money that came in (salary, rent received). Kept out of every spend total. */
+  kind?: 'income';
   day: string;
   /** Rupees */
   amount: number;

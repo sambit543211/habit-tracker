@@ -9,6 +9,7 @@ export interface HabitRow {
   id: string;
   user_id: string;
   name: string;
+  emoji?: string | null;
   cue: string | null;
   tiny: string | null;
   created_day: string;
@@ -59,6 +60,8 @@ export interface LogRow {
   user_id: string;
   day: string;
   habit_id: string;
+  mood?: number | null;
+  note?: string | null;
   status: HabitLog['status'];
   miss: HabitLog['miss'] | null;
   at: string;
@@ -125,6 +128,7 @@ export interface ExpenseRow {
   id: string;
   user_id: string;
   day: string;
+  kind?: string | null;
   amount: number | string;
   category: string | null;
   mode: string | null;
@@ -152,6 +156,7 @@ export const expenseToRow = (e: Expense, user_id: string): ExpenseRow => ({
   linked: !!e.linked,
   excluded: !!e.excluded,
   receipt: e.receipt ?? null,
+  kind: e.kind ?? null,
   // Only sent when known, so an upsert never clears the reference the server set.
   ...(e.smsRef ? { sms_ref: e.smsRef } : {}),
   at: new Date(e.at).toISOString(),
@@ -170,6 +175,7 @@ export const rowToExpense = (r: ExpenseRow): Expense => ({
   linked: r.linked || undefined,
   excluded: r.excluded || undefined,
   receipt: r.receipt ?? undefined,
+  kind: r.kind === 'income' ? 'income' : undefined,
   smsRef: r.sms_ref ?? undefined,
   at: new Date(r.at).getTime(),
   editedAt: r.edited_at ? new Date(r.edited_at).getTime() : undefined,
@@ -253,6 +259,7 @@ export const habitToRow = (h: Habit, user_id: string): HabitRow => ({
   position: h.position ?? null,
   per_week: h.perWeek ?? null,
   parts: h.parts?.length ? h.parts : null,
+  emoji: h.emoji || null,
 });
 
 export const rowToHabit = (r: HabitRow): Habit => ({
@@ -268,6 +275,7 @@ export const rowToHabit = (r: HabitRow): Habit => ({
   position: r.position ?? undefined,
   perWeek: r.per_week ?? undefined,
   parts: Array.isArray(r.parts) && r.parts.length ? r.parts : undefined,
+  emoji: r.emoji || undefined,
 });
 
 export const planToRow = (p: Plan, user_id: string): PlanRow => ({
@@ -328,6 +336,8 @@ export const logToRow = (day: string, habit_id: string, l: HabitLog, user_id: st
   miss: l.miss ?? null,
   at: new Date(l.at || Date.now()).toISOString(),
   parts: l.parts?.length ? l.parts : null,
+  mood: l.mood ?? null,
+  note: l.note || null,
 });
 
 export const rowsToLogs = (rows: LogRow[]): Data['logs'] => {
@@ -338,6 +348,8 @@ export const rowsToLogs = (rows: LogRow[]): Data['logs'] => {
       miss: r.miss ?? undefined,
       at: new Date(r.at).getTime(),
       ...(Array.isArray(r.parts) && r.parts.length ? { parts: r.parts } : {}),
+      ...(r.mood ? { mood: r.mood } : {}),
+      ...(r.note ? { note: r.note } : {}),
     };
   }
   return logs;
