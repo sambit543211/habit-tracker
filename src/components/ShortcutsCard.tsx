@@ -120,16 +120,19 @@ export function ShortcutsCard() {
         </button>
       </div>
       <div className="mt-4 border-t border-line pt-3">
-        <div className="text-[15px] font-semibold">📱 Home Screen widget</div>
-        <p className="mt-0.5 text-[12.5px] text-muted">Today's habits and plans on your Home Screen, synced with {APP_NAME}. Tap it to open {APP_NAME}.</p>
+        <div className="text-[15px] font-semibold">📱 Home Screen and Lock Screen widgets</div>
+        <p className="mt-0.5 text-[12.5px] text-muted">Today's score, habits and plans, synced with {APP_NAME}. One script does every size. Tap a widget to open {APP_NAME}.</p>
         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-[13px] text-muted">
           <li>
             Get <a href="https://apps.apple.com/app/scriptable/id1405459188" className="font-semibold text-plan">Scriptable</a> (free) from the App Store.
           </li>
-          <li>Copy the widget script, open Scriptable, tap <b className="text-text">+</b>, paste it and name it <b className="text-text">{APP_NAME}</b>.</li>
-          <li>Tap ▶ once and paste your {APP_NAME} key when asked. It stays in your phone's Keychain.</li>
+          <li>Tap <b className="text-text">Copy script</b> below. In Scriptable tap <b className="text-text">+</b>, paste, and rename it <b className="text-text">{APP_NAME}</b> (tap the title at the top).</li>
+          <li>Tap <b className="text-text">Copy my key</b>, then ▶ in Scriptable and paste the key when asked. It stays in your phone's Keychain.</li>
           <li>
-            Home Screen: hold → <b className="text-text">Edit</b> → <b className="text-text">Add Widget</b> → Scriptable → pick a size. Tap the widget → Script: <b className="text-text">{APP_NAME}</b>.
+            Home Screen: hold an empty spot → <b className="text-text">Edit</b> → <b className="text-text">Add Widget</b> → Scriptable → pick a size → <b className="text-text">Add</b>. Tap the new widget → Script: <b className="text-text">{APP_NAME}</b>.
+          </li>
+          <li>
+            Lock Screen: hold the Lock Screen → <b className="text-text">Customize</b> → <b className="text-text">Lock Screen</b> → tap the box under the clock → Scriptable → add the circle or rectangle. Tap it → Script: <b className="text-text">{APP_NAME}</b>. For the circle, Parameter can be empty (score), <b className="text-text">habits</b> or <b className="text-text">plans</b>.
           </li>
         </ol>
         <div className="mt-2 grid grid-cols-2 gap-2">

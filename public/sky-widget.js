@@ -1,5 +1,7 @@
 // Sky — Home Screen widget for Scriptable (iPhone).
 // Shows today's habits and plans from your Sky account. Read-only: tap it to open Sky.
+// One script for every size: Home Screen (small, medium, large) and Lock Screen (circle, rectangle, one line by the date).
+// Lock Screen circle: leave Parameter empty for today's score, or type habits or plans for that ring.
 // Your Sky key is kept in this phone's Keychain (Scriptable's secure storage), never in this script.
 // Run it once in Scriptable to paste your key; run it again to see a preview or change the key.
 
@@ -154,7 +156,116 @@ function scoreColor(s) {
   return s === null ? C.muted : s >= 80 ? C.habit : s >= 50 ? C.part : C.ink;
 }
 
+// ---------- Lock Screen ----------
+// iOS tints Lock Screen widgets itself, so these draw in plain white and let the system colour them.
+function ringImage(value, size, width) {
+  const dc = new DrawContext();
+  dc.size = new Size(size, size);
+  dc.opaque = false;
+  dc.respectScreenScale = true;
+  const r = (size - width) / 2;
+  const c = size / 2;
+  const arc = (from, to) => {
+    const p = new Path();
+    const steps = Math.max(2, Math.ceil((to - from) * 90));
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const a = -Math.PI / 2 + 2 * Math.PI * (from + ((to - from) * i) / steps);
+      pts.push(new Point(c + r * Math.cos(a), c + r * Math.sin(a)));
+    }
+    p.addLines(pts);
+    return p;
+  };
+  dc.setLineWidth(width);
+  dc.setStrokeColor(new Color('#ffffff', 0.25));
+  dc.addPath(arc(0, 1));
+  dc.strokePath();
+  const v = Math.max(0, Math.min(1, value ?? 0));
+  if (v > 0) {
+    dc.setStrokeColor(Color.white());
+    dc.addPath(arc(0, v));
+    dc.strokePath();
+  }
+  return dc.getImage();
+}
+
+function buildLock(family, res) {
+  const w = new ListWidget();
+  w.url = APP;
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60e3);
+  const white = Color.white();
+  if (res.error) {
+    if (family === 'accessoryInline') text(w, res.error === 'key' ? 'Sky · key not valid' : 'Sky · open Scriptable', 12, white, 'medium');
+    else {
+      if (family === 'accessoryCircular') w.addAccessoryWidgetBackground = true;
+      text(w, 'Sky', 13, white, 'bold');
+      text(w, res.error === 'key' ? 'Key not valid' : 'Run in Scriptable', 10, white, 'regular', 2);
+    }
+    return w;
+  }
+  const d = res.data;
+  const c = d.counts;
+  const habitsLeft = c.habitsTotal - c.habitsDone;
+  const plansLeft = c.plansTotal - c.plansDone;
+  const left = habitsLeft + plansLeft;
+  const pct = d.score === null ? '–' : `${d.score}%`;
+  const next = d.plans.filter((p) => p.day === 'today' && p.state === 'open').sort((a, b) => (a.start ?? '99') < (b.start ?? '99') ? -1 : 1)[0];
+
+  if (family === 'accessoryInline') {
+    // One line above the clock: "☀︎ Sky 62% · 3 to go"
+    text(w, `Sky ${pct} · ${left > 0 ? `${left} to go` : 'all done'}`, 12, white, 'medium');
+    return w;
+  }
+
+  if (family === 'accessoryCircular') {
+    w.addAccessoryWidgetBackground = true;
+    const mode = (args.widgetParameter ?? '').trim().toLowerCase();
+    const [value, label, sub] =
+      mode.startsWith('habit')
+        ? [c.habitsTotal ? c.habitsDone / c.habitsTotal : 0, `${c.habitsDone}/${c.habitsTotal}`, 'habits']
+        : mode.startsWith('plan')
+          ? [c.plansTotal ? c.plansDone / c.plansTotal : 0, `${c.plansDone}/${c.plansTotal}`, 'plans']
+          : [d.score === null ? 0 : d.score / 100, pct, 'today'];
+    w.setPadding(0, 0, 0, 0);
+    const z = w.addStack();
+    z.size = new Size(58, 58);
+    z.backgroundImage = ringImage(value, 58, 5);
+    z.layoutVertically();
+    z.centerAlignContent();
+    const top = z.addStack();
+    top.layoutHorizontally();
+    top.addSpacer();
+    text(top, label, label.length > 4 ? 12 : 14, white, 'bold').centerAlignText();
+    top.addSpacer();
+    const bot = z.addStack();
+    bot.layoutHorizontally();
+    bot.addSpacer();
+    text(bot, sub, 8, new Color('#ffffff', 0.75), 'medium').centerAlignText();
+    bot.addSpacer();
+    return w;
+  }
+
+  // Rectangle: score, what's left, next plan.
+  w.setPadding(2, 4, 2, 4);
+  const head = w.addStack();
+  head.layoutHorizontally();
+  head.centerAlignContent();
+  head.spacing = 4;
+  const ring = head.addImage(ringImage(d.score === null ? 0 : d.score / 100, 16, 3));
+  ring.imageSize = new Size(16, 16);
+  text(head, `Sky ${pct}`, 14, white, 'bold');
+  w.addSpacer(2);
+  text(w, left > 0 ? `${habitsLeft} habit${habitsLeft === 1 ? '' : 's'} · ${plansLeft} plan${plansLeft === 1 ? '' : 's'} left` : 'All done today 🎉', 11.5, white, 'medium');
+  if (next) text(w, `${next.start ? fmtTime(next.start) + ' · ' : 'Next · '}${next.title}`, 11.5, new Color('#ffffff', 0.8), 'regular');
+  else {
+    const h = d.habits.find((x) => x.state === 'open');
+    if (h) text(w, `Next · ${h.name}`, 11.5, new Color('#ffffff', 0.8), 'regular');
+  }
+  return w;
+}
+
 function build(family, res) {
+  if (String(family).startsWith('accessory')) return buildLock(family, res);
   const w = new ListWidget();
   w.backgroundColor = C.bg;
   w.url = APP;
@@ -230,14 +341,16 @@ if (config.runsInWidget) {
 } else {
   const a = new Alert();
   a.title = 'Sky widget';
-  a.message = res.error === 'key' ? "That key didn't work." : res.error ? 'Add your key to continue.' : 'Ready. Add it from the Home Screen: Edit → Add Widget → Scriptable.';
+  a.message = res.error === 'key' ? "That key didn't work." : res.error ? 'Add your key to continue.' : 'Ready. Home Screen: hold an empty spot → Edit → Add Widget → Scriptable. Lock Screen: hold the Lock Screen → Customize → Lock Screen → tap the widget area → Scriptable.';
   a.addAction('Preview medium');
   a.addAction('Preview large');
+  a.addAction('Preview Lock Screen');
   a.addAction('Change key');
   a.addCancelAction('Done');
   const pick = await a.present();
   if (pick === 0) await build('medium', res).presentMedium();
   if (pick === 1) await build('large', res).presentLarge();
-  if (pick === 2) await askKey();
+  if (pick === 2) await build('accessoryRectangular', res).presentAccessoryRectangular();
+  if (pick === 3) await askKey();
 }
 Script.complete();
