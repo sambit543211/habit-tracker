@@ -358,7 +358,11 @@ export function MoneyDaily({ today }: { today: string }) {
   const listed = expenses.filter(
     (e) => (q ? true : monthOf(e.day) === month) && (e.category || e.excluded) && (show === 'all' || (show === 'bank' ? e.source === 'sms' : e.source !== 'sms')) && matches(e),
   );
-  const toSort = expenses.filter((e) => !e.category && !e.excluded).sort((a, b) => b.at - a.at);
+  // To sort follows the month you're looking at: January's payments in January, December's under December.
+  const unsorted = expenses.filter((e) => !e.category && !e.excluded);
+  const toSort = unsorted.filter((e) => monthOf(e.day) === month).sort((a, b) => b.at - a.at);
+  const olderMonth = [...new Set(unsorted.map((e) => monthOf(e.day)).filter((m) => m < month))].sort().pop();
+  const olderCount = olderMonth ? unsorted.filter((e) => monthOf(e.day) === olderMonth).length : 0;
   const pairs = samePaymentPairs(expenses).filter((p) => !dismissed.includes(`${p.mine.id}|${p.bank.id}`));
   const days = useMemo(() => {
     const m = new Map<string, Expense[]>();
@@ -477,6 +481,12 @@ export function MoneyDaily({ today }: { today: string }) {
             </button>
           )}
         </section>
+      )}
+      {/* Older months still have payments to sort: one quiet link to go there */}
+      {view === 'daily' && olderMonth && olderCount > 0 && (
+        <button onClick={() => setMonth(olderMonth)} className="-mt-1 min-h-9 self-start text-[13px] font-medium text-gold">
+          {olderCount} more to sort in {monthLabel(olderMonth).split(' ')[0]} →
+        </button>
       )}
       <CategoryPicker
         open={!!picking}

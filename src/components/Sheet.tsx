@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { XIcon } from './icons';
+import { scroller } from '../lib/scroll';
 
 interface SheetProps {
   open: boolean;
@@ -17,6 +18,14 @@ export function Sheet({ open, onClose, children, z = 50 }: SheetProps) {
   // Lock the page behind the sheet (stops iOS from scrolling it under your finger).
   useEffect(() => {
     if (!open) return;
+    const sc = scroller();
+    if (sc) {
+      const prevOverflow = sc.style.overflow;
+      sc.style.overflow = 'hidden';
+      return () => {
+        sc.style.overflow = prevOverflow;
+      };
+    }
     const y = window.scrollY;
     const b = document.body.style;
     const prev = { position: b.position, top: b.top, width: b.width, overflow: b.overflow };
