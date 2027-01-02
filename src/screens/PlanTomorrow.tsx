@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useStore, useUI } from '../store';
 import { useData } from '../lib/useData';
 import { habitsOn, planCapacity, plansOn } from '../lib/score';
-import { addDays, CUTOFF_HOUR, formatDay } from '../lib/date';
+import { addDays, CUTOFF_HOUR, dayKeyAt, formatDay } from '../lib/date';
 import { isEvening } from '../lib/useToday';
 import { PlanRows } from '../components/PlanRows';
 import { DayCalendar } from '../components/DayCalendar';
@@ -177,7 +177,7 @@ function QuickPlan({ day, label, onMore }: { day: string; label: string; onMore:
     const many = splitPlans(t, Number(wake.slice(0, 2)));
     if (many.length >= 2) {
       haptic(8);
-      for (const m of many) addPlan(day, m.title, false, { start: m.start, duration: m.duration });
+      for (const m of many) addPlan(m.when === 'tomorrow' ? addDays(dayKeyAt(), 1) : day, m.title, false, { start: m.start, duration: m.duration });
       setText('');
       showToast(`Added ${many.length} plans · ${many.map((m) => m.title).join(', ')}`, { tone: 'plan' });
       return;
@@ -186,9 +186,11 @@ function QuickPlan({ day, label, onMore }: { day: string; label: string; onMore:
     if (!p.title) return;
     haptic(8);
     const title = p.title.charAt(0).toUpperCase() + p.title.slice(1);
-    addPlan(day, title, false, { start: p.start, duration: p.start ? (p.duration ?? 30) : undefined });
+    // A day word you typed wins over the day on screen: "dentist tomorrow 10am" goes to tomorrow.
+    const to = p.when === 'tomorrow' ? addDays(dayKeyAt(), 1) : p.when === 'today' ? dayKeyAt() : day;
+    addPlan(to, title, false, { start: p.start, duration: p.start ? (p.duration ?? 30) : undefined });
     setText('');
-    showToast(`Added · ${title}${p.start ? ` · ${fmtTime(p.start)}` : ''}`, { tone: 'plan' });
+    showToast(`Added · ${title}${to !== day ? ` · ${formatDay(to, { weekday: 'long' })}` : ''}${p.start ? ` · ${fmtTime(p.start)}` : ''}`, { tone: 'plan' });
   };
   return (
     <div className="mt-2.5 flex items-center gap-2 rounded-2xl border border-dashed border-plan/50 bg-plan/10 py-1 pr-1 pl-4">

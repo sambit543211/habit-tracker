@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore, useUI } from '../store';
 import { Sheet } from './Sheet';
 import { addDays, dayKeyAt, formatDay, range, weekday } from '../lib/date';
@@ -25,6 +25,11 @@ export function HabitPage() {
   const [month, setMonth] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const { markHabit, clearHabit, updateHabit } = useStore();
+  // Every open starts on the month you came from, never the one you last browsed to.
+  useEffect(() => {
+    setMonth(null);
+    setPicking(false);
+  }, [target?.id, target?.day]);
 
   const shown = month ?? monthKey(target?.day ?? today);
   if (!habit) return <Sheet open={false} onClose={close}>{null}</Sheet>;
@@ -44,9 +49,11 @@ export function HabitPage() {
     .sort((a, b) => (a.d < b.d ? 1 : -1))
     .slice(0, 6);
 
-  // Year: 53 Monday-first columns ending this week, one dot per day.
-  const yearStart = addDays(today, -((weekday(today) + 6) % 7) - 52 * 7);
-  const yearDays = range(yearStart, addDays(yearStart, 53 * 7 - 1));
+  // Year: Monday-first columns ending this week, one dot per day. A new habit gets fewer, bigger columns instead of a mostly empty year.
+  const sinceStart = Math.ceil((Date.parse(today) - Date.parse(habit.createdDay)) / (7 * 86400e3)) + 1;
+  const weeks = Math.max(20, Math.min(53, sinceStart));
+  const yearStart = addDays(today, -((weekday(today) + 6) % 7) - (weeks - 1) * 7);
+  const yearDays = range(yearStart, addDays(yearStart, weeks * 7 - 1));
   const yearDone = yearDays.filter((d) => logs[d]?.[habit.id]?.status === 'done').length;
 
   const toggle = (d: string) => {
@@ -108,7 +115,7 @@ export function HabitPage() {
           { n: totalDone(data, habit), unit: 'total', label: 'days done, ever' },
           habit.perWeek
             ? { n: st.n, unit: 'weeks', label: 'target hit in a row' }
-            : { n: bestStreak(data, habit, today), unit: 'days', label: 'best streak' },
+            : { n: bestStreak(data, habit, today), unit: bestStreak(data, habit, today) === 1 ? 'day' : 'days', label: 'best streak' },
         ].map((c) => (
           <div key={c.label} className="rounded-2xl bg-surface-2 px-3 py-2.5">
             <div className="tabular text-[22px] leading-none font-bold">
@@ -190,10 +197,10 @@ export function HabitPage() {
       {/* The year as dots */}
       <div className="mt-3 rounded-2xl bg-surface-2 px-3 py-2.5">
         <div className="flex items-baseline justify-between">
-          <span className="text-[13px] font-semibold">Last 12 months</span>
-          <span className="text-[12px] text-muted tabular">{yearDone} days</span>
+          <span className="text-[13px] font-semibold">{weeks >= 53 ? 'Last 12 months' : `Last ${weeks} weeks`}</span>
+          <span className="text-[12px] text-muted tabular">{yearDone} day{yearDone === 1 ? '' : 's'}</span>
         </div>
-        <div className="mt-2 grid grid-flow-col grid-rows-7 gap-[2px]" style={{ gridTemplateColumns: 'repeat(53, minmax(0, 1fr))' }} aria-label={`${yearDone} days done in the last 12 months`}>
+        <div className="mt-2 grid grid-flow-col grid-rows-7 gap-[2px]" style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))` }} aria-label={`${yearDone} days done in the last 12 months`}>
           {yearDays.map((d) => {
             const log = logs[d]?.[habit.id];
             const bg =

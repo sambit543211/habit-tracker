@@ -11,30 +11,45 @@ interface SheetProps {
   z?: number;
 }
 
+let topLayer = 50;
+let locks = 0;
+let saved: { y: number; body: Partial<CSSStyleDeclaration>; scroller: string } | null = null;
+function lockPage() {
+  if (locks++ > 0) return;
+  const sc = scroller();
+  const b = document.body.style;
+  saved = { y: window.scrollY, body: { position: b.position, top: b.top, width: b.width, overflow: b.overflow }, scroller: sc?.style.overflow ?? '' };
+  if (sc) sc.style.overflow = 'hidden';
+  else Object.assign(b, { position: 'fixed', top: `-${saved.y}px`, width: '100%', overflow: 'hidden' });
+}
+function unlockPage() {
+  if (--locks > 0 || !saved) return;
+  locks = 0;
+  const sc = scroller();
+  if (sc) sc.style.overflow = saved.scroller === 'hidden' ? '' : saved.scroller;
+  else {
+    Object.assign(document.body.style, saved.body);
+    window.scrollTo(0, saved.y);
+  }
+  saved = null;
+}
+
 /** Bottom sheet with backdrop, spring entrance and drag-to-dismiss. */
 export function Sheet({ open, onClose, children, z = 50 }: SheetProps) {
   const controls = useDragControls();
   const panelRef = useRef<HTMLDivElement>(null);
-  // Lock the page behind the sheet (stops iOS from scrolling it under your finger).
+  // Lock the page behind while any sheet is open. Counted, so two stacked sheets (a habit's page, then its
+  // parts) can't leave the page frozen when they close in either order.
   useEffect(() => {
     if (!open) return;
-    const sc = scroller();
-    if (sc) {
-      const prevOverflow = sc.style.overflow;
-      sc.style.overflow = 'hidden';
-      return () => {
-        sc.style.overflow = prevOverflow;
-      };
-    }
-    const y = window.scrollY;
-    const b = document.body.style;
-    const prev = { position: b.position, top: b.top, width: b.width, overflow: b.overflow };
-    Object.assign(b, { position: 'fixed', top: `-${y}px`, width: '100%', overflow: 'hidden' });
-    return () => {
-      Object.assign(b, prev);
-      window.scrollTo(0, y);
-    };
+    lockPage();
+    return unlockPage;
   }, [open]);
+  // The sheet opened last sits on top, whatever order the sheets are mounted in.
+  const [layer, setLayer] = useState(z);
+  useEffect(() => {
+    if (open) setLayer(Math.max(z, ++topLayer));
+  }, [open, z]);
   // iOS keyboard: lift the sheet above it and keep the focused field in view.
   const [kb, setKb] = useState(0);
   useEffect(() => {
@@ -74,7 +89,7 @@ export function Sheet({ open, onClose, children, z = 50 }: SheetProps) {
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0" style={{ zIndex: z }}>
+        <div className="fixed inset-0" style={{ zIndex: layer }}>
           <motion.div
             className="absolute inset-0 bg-black/55"
             initial={{ opacity: 0 }}
