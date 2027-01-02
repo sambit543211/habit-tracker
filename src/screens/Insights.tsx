@@ -1,11 +1,11 @@
+import { useUI } from '../store';
+import { WeekReport } from '../components/WeekReport';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { useData } from '../lib/useData';
 import { dayStats, habitsOn, plansOn, reasonCounts, weekdayAverages } from '../lib/score';
 import { addDays, formatDay, fromKey, range, WEEKDAYS } from '../lib/date';
 import { REASONS } from '../lib/reasons';
-import { HabitHistorySheet } from '../components/HabitHistorySheet';
-import type { Habit } from '../types';
 import { weekStart } from '../lib/time';
 import { AnimatedNumber } from '../components/Ring';
 import { HabitGrid } from '../components/HabitGrid';
@@ -18,7 +18,6 @@ export function Insights({ today }: { today: string }) {
   const { startDay } = data;
   const recap = lastWeekRecap(data, today);
 
-  const [history, setHistory] = useState<Habit | null>(null);
   const [showMore, setShowMore] = useState(false);
   const [view, setView] = useState<'overview' | 'calendar' | 'monthly'>('overview');
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -84,11 +83,12 @@ export function Insights({ today }: { today: string }) {
         <>
       <WeekCompare thisWeek={thisWeek} lastWeek={lastWeek} />
 
+      <WeekReport today={today} />
+
       {/* Last week's recap matters at the start of a week; later it moves behind "More insights". */}
       {recap && (showMore || [1, 2].includes(new Date(`${today}T12:00:00`).getDay())) && <RecapCard recap={recap} />}
 
-      <HabitHistorySheet habit={history} today={today} onClose={() => setHistory(null)} />
-      <HabitGrid data={data} today={today} onOpen={setHistory} />
+      <HabitGrid data={data} today={today} onOpen={(h) => useUI.getState().openHabitPage({ id: h.id })} />
 
       <button
         onClick={() => setShowMore((v) => !v)}

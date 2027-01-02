@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useStore, useUI } from '../store';
 import { Sheet } from './Sheet';
 import { addDays, formatDay } from '../lib/date';
-import { inr, merchantKey, moneyOf, sourceLabel } from '../lib/money';
+import { INCOME_CATS, inr, isIncome, merchantKey, moneyOf, sourceLabel } from '../lib/money';
 import { Switch } from './Switch';
 import { haptic } from '../lib/feedback';
 import { receiptsAvailable, receiptUrl, removeReceipt, stamp, uploadReceipt } from '../lib/receipts';
@@ -45,6 +45,7 @@ export function ExpenseSheet({ today }: { today: string }) {
   const [keypad, setKeypad] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [count, setCount] = useState(true);
+  const [income, setIncome] = useState(false);
   const [fav, setFav] = useState(false);
   const [monthly, setMonthly] = useState(false);
   const [receipt, setReceipt] = useState<string | undefined>();
@@ -80,6 +81,7 @@ export function ExpenseSheet({ today }: { today: string }) {
     setKeypad(!editing);
     setConfirm(false);
     setCount(!editing?.excluded);
+    setIncome(!!editing && isIncome(editing));
     setFav(false);
     setMonthly(false);
     setReceipt(editing?.receipt);
@@ -113,8 +115,20 @@ export function ExpenseSheet({ today }: { today: string }) {
       return;
     }
     if (!cat) return;
+    if (income) {
+      // Money in: kept apart from spending (the "don't count" flag keeps it out of every spend total).
+      const c = INCOME_CATS.find((x) => x.id === cat) ?? INCOME_CATS[6];
+      const data = { amount: value, category: c.id, kind: 'income' as const, excluded: true as const, mode, note: note.trim() || undefined, day, receipt };
+      let id = editing?.id;
+      if (editing) updateExpense(editing.id, data);
+      else id = addExpense({ ...data, source: 'app' });
+      haptic(12);
+      showToast(`+${inr(value)} · ${c.emoji} ${c.name}`, { tone: 'habit', undo: editing ? undefined : () => id && removeExpense(id) });
+      closeSheet();
+      return;
+    }
     const c = picked ?? money.categories.find((x) => x.id === cat);
-    const data = { amount: value, category: cat, mode, note: note.trim() || undefined, day, excluded: count ? undefined : true, receipt };
+    const data = { amount: value, category: cat, kind: undefined, mode, note: note.trim() || undefined, day, excluded: count ? undefined : true, receipt };
     if (editing?.receipt && editing.receipt !== receipt) void removeReceipt(editing.receipt);
     fresh.current = [];
     let id = editing?.id;
@@ -148,7 +162,23 @@ export function ExpenseSheet({ today }: { today: string }) {
   return (
     <Sheet open={!!target} onClose={close}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-muted">{editing ? 'Edit expense' : 'New expense'}</h2>
+        <div className="flex rounded-full bg-surface-2 p-0.5 text-[14px] font-semibold" role="tablist" aria-label="Money out or in">
+          {([false, true] as const).map((inc) => (
+            <button
+              key={String(inc)}
+              role="tab"
+              aria-selected={income === inc}
+              onClick={() => {
+                haptic(6);
+                setIncome(inc);
+                setCategory(undefined);
+              }}
+              className={`min-h-9 rounded-full px-4 ${income === inc ? (inc ? 'bg-habit text-black/80' : 'bg-miss text-white') : 'text-muted'}`}
+            >
+              {inc ? 'Income' : 'Spent'}
+            </button>
+          ))}
+        </div>
         {editing && <span className="truncate text-[12.5px] text-faint">{sourceLabel(editing)}</span>}
       </div>
       {editing && (
@@ -164,7 +194,7 @@ export function ExpenseSheet({ today }: { today: string }) {
         animate={shake ? { x: [0, -8, 8, -5, 5, 0] } : {}}
         transition={{ duration: 0.35 }}
         onClick={() => setKeypad(true)}
-        className="mt-2 flex w-full items-baseline gap-1 border-b-2 border-plan pb-1 text-left"
+        className={`mt-2 flex w-full items-baseline gap-1 border-b-2 pb-1 text-left ${income ? 'border-habit' : 'border-plan'}`}
         aria-label={`Amount: ${expr || 'empty'}`}
       >
         <span className="text-[30px] font-bold text-muted">₹</span>
@@ -257,9 +287,9 @@ export function ExpenseSheet({ today }: { today: string }) {
               )}
             </>
           )}
-          <Row title="Count it" sub="Off for transfers to yourself, money lent, refunds…">
+          {!income && <Row title="Count it" sub="Off for transfers to yourself, money lent, refunds…">
             <Switch on={count} onChange={setCount} label="Count this expense" />
-          </Row>
+          </Row>}
           {!editing && (
             <Row title="⭐ Favourite" sub="One tap to add it again from Spends">
               <Switch on={fav} onChange={setFav} label="Save as favourite" />
@@ -275,10 +305,10 @@ export function ExpenseSheet({ today }: { today: string }) {
 
       {/* Category: for a new expense, tapping one saves it */}
       <div className="mt-3 flex items-baseline justify-between">
-        <span className="text-[13px] font-medium text-muted">{editing ? 'Category' : 'Tap a category to save'}</span>
+        <span className="text-[13px] font-medium text-muted">{income ? (editing ? 'From' : 'Tap where it came from to save') : editing ? 'Category' : 'Tap a category to save'}</span>
       </div>
       <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-        {shown.map((c) => (
+        {(income ? INCOME_CATS : shown).map((c) => (
           <motion.button
             key={c.id}
             whileTap={{ scale: 0.92 }}
@@ -292,13 +322,13 @@ export function ExpenseSheet({ today }: { today: string }) {
             <span className="line-clamp-1 text-[11.5px] font-medium text-muted">{c.name.split(/[ /&]/)[0]}</span>
           </motion.button>
         ))}
-        {!allCats && ordered.length > 7 && (
+        {!income && !allCats && ordered.length > 7 && (
           <button onClick={() => setAllCats(true)} className="flex min-h-[64px] flex-col items-center justify-center rounded-2xl bg-surface-2 text-[12px] font-semibold text-plan">
             <span className="text-[18px]">⋯</span>
             {ordered.length - 7} more
           </button>
         )}
-        {allCats && <NewCategoryTile onCreated={(c) => pickCategory(c)} />}
+        {!income && allCats && <NewCategoryTile onCreated={(c) => pickCategory(c)} />}
       </div>
 
       {/* Calculator keypad */}

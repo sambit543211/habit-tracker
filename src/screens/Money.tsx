@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore, useUI } from '../store';
 import { addDays, formatDay } from '../lib/date';
-import { CAT_COLORS, byCategory, counted, dueRepeats, inr, merchantKey, monthBudget, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
+import { CAT_COLORS, incomeCat, incomeIn, isIncome, byCategory, counted, dueRepeats, inr, merchantKey, monthBudget, monthLabel, monthOf, moneyOf, samePaymentPairs, shiftMonth, spentByDay, sum } from '../lib/money';
 import { CategoryPicker, emojiFor } from '../components/CategoryPicker';
 import { SPEND_WORDS, parseBankSms } from '../lib/intent';
 import type { Expense, MoneyCategory } from '../types';
@@ -57,7 +57,7 @@ function Pace({ expenses, month, today }: { expenses: Expense[]; month: string; 
 
 
 /** Money Manager style: three numbers in one flat strip. */
-function SummaryBar({ expenses, month, today, budget }: { expenses: Expense[]; month: string; today: string; budget: number }) {
+function SummaryBar({ expenses, month, today, budget, income = 0 }: { expenses: Expense[]; month: string; today: string; budget: number; income?: number }) {
   const setTab = useUI((s) => s.setTab);
   const spent = sum(expenses.filter((e) => monthOf(e.day) === month));
   const isNow = month === monthOf(today);
@@ -69,7 +69,15 @@ function SummaryBar({ expenses, month, today, budget }: { expenses: Expense[]; m
   const left = Math.round((budget - spent) * 100) / 100;
   const used = budget ? spent / budget : 0;
   const ahead = isNow && budget > 0 && used > Number(today.slice(8)) / daysIn + 0.05;
-  const cols: [string, string, string | undefined, (() => void)?][] = budget
+  const balance = Math.round((income - spent) * 100) / 100;
+  // Once you log money coming in, the strip reads like a wallet: in, out, what's left.
+  const cols: [string, string, string | undefined, (() => void)?][] = income > 0
+    ? [
+        ['Income', inr(income), '#38bdf8'],
+        ['Spent', inr(spent), spent > 0 ? 'var(--miss)' : undefined],
+        ['Balance', `${balance < 0 ? '−' : ''}${inr(Math.abs(balance))}`, balance < 0 ? 'var(--miss)' : 'var(--habit)'],
+      ]
+    : budget
     ? [
         ['Spent', inr(spent), spent > 0 ? 'var(--miss)' : undefined],
         ['Budget', inr(budget), 'var(--plan)', () => setTab('budget')],
@@ -135,14 +143,18 @@ function DayGroup({ day, list, today, cat, onOpen }: { day: string; list: Expens
         <span className="text-[22px] leading-none font-bold tabular">{Number(day.slice(8))}</span>
         <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${WEEKDAY_TONE(day)}`}>{formatDay(day, { weekday: 'short' })}</span>
         {day === today && <span className="text-[12px] font-medium text-plan">Today</span>}
-        <span className="ml-auto text-[15px] font-semibold text-miss tabular">{inr(sum(list.filter((e) => !e.excluded)))}</span>
+        <span className="ml-auto flex items-baseline gap-3 tabular">
+          {list.some(isIncome) && <span className="text-[14px] font-semibold text-sky-400">+{inr(sum(list.filter(isIncome)))}</span>}
+          <span className="text-[15px] font-semibold text-miss">{inr(sum(list.filter((e) => !e.excluded)))}</span>
+        </span>
       </div>
       <ul className="divide-y divide-line">
         {list.map((e) => {
-          const c = cat(e.category);
+          const inc = isIncome(e);
+          const c = inc ? incomeCat(e.category) : cat(e.category);
           return (
             <li key={e.id} className="list-none">
-              <button onClick={() => onOpen(e.id)} className={`flex min-h-12 w-full items-center gap-2 px-4 text-left ${e.excluded ? 'opacity-45' : ''}`}>
+              <button onClick={() => onOpen(e.id)} className={`flex min-h-12 w-full items-center gap-2 px-4 text-left ${e.excluded && !inc ? 'opacity-45' : ''}`}>
                 <span className="flex w-[7.2rem] shrink-0 items-center gap-1.5 text-[13px] text-muted">
                   <span className="text-[16px]" aria-hidden>
                     {c?.emoji ?? '❓'}
@@ -158,7 +170,7 @@ function DayGroup({ day, list, today, cat, onOpen }: { day: string; list: Expens
                     {e.receipt ? ' 📎' : ''}
                   </span>
                 </span>
-                <span className={`shrink-0 text-right text-[15px] font-semibold text-miss tabular ${e.excluded ? 'text-muted line-through' : ''}`}>{inr(e.amount)}</span>
+                <span className={`shrink-0 text-right text-[15px] font-semibold tabular ${inc ? 'text-sky-400' : e.excluded ? 'text-muted line-through' : 'text-miss'}`}>{inc ? '+' : ''}{inr(e.amount)}</span>
               </button>
             </li>
           );
@@ -415,7 +427,7 @@ export function MoneyDaily({ today }: { today: string }) {
     <div className="flex flex-col gap-3">
       <MonthSwitch month={month} setMonth={setMonth} today={today} />
       <ViewTabs view={view} setView={setView} />
-      <SummaryBar expenses={counted(expenses)} month={month} today={today} budget={monthBudget(money)} />
+      <SummaryBar expenses={counted(expenses)} month={month} today={today} budget={monthBudget(money)} income={incomeIn(expenses, month)} />
 
       {/* Favourites: one tap adds today's entry */}
       {view === 'daily' && month === monthOf(today) && (money.favorites?.length ?? 0) > 0 && (
@@ -600,29 +612,55 @@ export function MoneyDaily({ today }: { today: string }) {
 
 // ---------- Stats ----------
 
-function Donut({ parts }: { parts: { value: number; color: string }[] }) {
+const trimLabel = (t: string) => (t.length > 9 ? `${t.slice(0, 8)}…` : t);
+
+/** Spend by category: a ring with each slice's name and share pointing at it (slices under 4% stay unlabelled). */
+function Donut({ parts }: { parts: { value: number; color: string; label?: string }[] }) {
   const total = parts.reduce((n, p) => n + p.value, 0);
-  const r = 70;
+  const W = 360;
+  const H = 230;
+  const cx = W / 2;
+  const cy = H / 2;
+  const r = 60;
   const C = 2 * Math.PI * r;
   let offset = 0;
+  // Leader lines: slice middle → elbow just outside the ring → a short run to the label. Labels on a side are spaced so they never overlap.
+  type L = { x: number; y: number; ex: number; ey: number; side: 1 | -1; ly: number; text: string; pct: number; color: string };
+  const labels: L[] = [];
+  let acc = 0;
+  for (const p of parts) {
+    const frac = total ? p.value / total : 0;
+    const mid = (acc + frac / 2) * 2 * Math.PI - Math.PI / 2;
+    acc += frac;
+    if (!p.label || frac < 0.04) continue;
+    const side = Math.cos(mid) >= 0 ? 1 : -1;
+    labels.push({ x: cx + Math.cos(mid) * (r + 13), y: cy + Math.sin(mid) * (r + 13), ex: cx + Math.cos(mid) * (r + 26), ey: cy + Math.sin(mid) * (r + 26), side, ly: cy + Math.sin(mid) * (r + 26), text: p.label, pct: Math.round(frac * 100), color: p.color });
+  }
+  for (const side of [1, -1] as const) {
+    const xs = labels.filter((l) => l.side === side).sort((a, b) => a.ly - b.ly);
+    for (let i = 1; i < xs.length; i++) xs[i].ly = Math.max(xs[i].ly, xs[i - 1].ly + 30);
+    const over = xs.length ? xs[xs.length - 1].ly - (H - 16) : 0;
+    if (over > 0) for (const l of xs) l.ly -= over;
+    for (const l of xs) l.ly = Math.max(14, l.ly);
+  }
   return (
-    <svg viewBox="0 0 180 180" className="mx-auto size-44" aria-hidden>
-      <circle cx="90" cy="90" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="26" />
+    <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-[360px]" aria-hidden>
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--surface-2)" strokeWidth="26" />
       {total > 0 &&
         parts.map((p, i) => {
           const len = (p.value / total) * C;
           const el = (
             <motion.circle
               key={i}
-              cx="90"
-              cy="90"
+              cx={cx}
+              cy={cy}
               r={r}
               fill="none"
               stroke={p.color}
               strokeWidth="26"
               strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`}
               strokeDashoffset={-offset}
-              transform="rotate(-90 90 90)"
+              transform={`rotate(-90 ${cx} ${cy})`}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: i * 0.04 }}
@@ -631,16 +669,32 @@ function Donut({ parts }: { parts: { value: number; color: string }[] }) {
           offset += len;
           return el;
         })}
+      {labels.map((l, i) => {
+        const endX = cx + l.side * (r + 36);
+        return (
+          <motion.g key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 + i * 0.04 }}>
+            <polyline points={`${l.x},${l.y} ${l.ex},${l.ly} ${endX},${l.ly}`} fill="none" stroke={l.color} strokeWidth="1.2" opacity="0.8" />
+            <text x={endX + l.side * 4} y={l.ly - 2} textAnchor={l.side === 1 ? 'start' : 'end'} className="fill-[var(--text)] text-[11.5px] font-semibold">
+              {l.text}
+            </text>
+            <text x={endX + l.side * 4} y={l.ly + 11} textAnchor={l.side === 1 ? 'start' : 'end'} className="fill-[var(--muted)] text-[11px] tabular">
+              {l.pct}%
+            </text>
+          </motion.g>
+        );
+      })}
     </svg>
   );
 }
 
 export function MoneyStats({ today }: { today: string }) {
-  const expenses = counted(useStore((s) => s.expenses));
+  const all = useStore((s) => s.expenses);
+  const expenses = counted(all);
   const money = useMoney();
   const openExpense = useUI((s) => s.openExpense);
   const [month, setMonth] = useState(monthOf(today));
   const [open, setOpen] = useState<string | null>(null);
+  const earned = incomeIn(all, month);
   const rows = byCategory(expenses, month);
   const last = new Map(byCategory(expenses, shiftMonth(month, -1)).map((r) => [r.id, r.amount]));
   const total = sum(expenses.filter((e) => monthOf(e.day) === month));
@@ -651,7 +705,7 @@ export function MoneyStats({ today }: { today: string }) {
       <MonthSwitch month={month} setMonth={setMonth} today={today} />
       <section className="card px-4 py-4">
         <div className="relative">
-          <Donut parts={rows.map((r) => ({ value: r.amount, color: colorOf(r.id) }))} />
+          <Donut parts={rows.map((r) => { const c = money.categories.find((x) => x.id === r.id); return { value: r.amount, color: colorOf(r.id), label: c ? `${c.emoji} ${trimLabel(c.name.split(/[ /&]/)[0])}` : 'Other' }; })} />
           <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
             <div>
               <div className="text-[12px] text-muted">Spent</div>
@@ -660,6 +714,12 @@ export function MoneyStats({ today }: { today: string }) {
           </div>
         </div>
         <Pace expenses={expenses} month={month} today={today} />
+        {earned > 0 && (
+          <p className="mt-2 text-center text-[13px] text-muted tabular">
+            In <b className="font-semibold text-sky-400">{inr(earned)}</b> · Out <b className="font-semibold text-miss">{inr(Math.round(total))}</b> · Kept{' '}
+            <b className={`font-semibold ${earned - total < 0 ? 'text-miss' : 'text-habit'}`}>{inr(Math.round(earned - total))}</b>
+          </p>
+        )}
       </section>
 
       {rows.length > 0 && (

@@ -102,7 +102,7 @@ interface Store extends Data {
   /** Start fresh on `day`: wipes history on this device (the cloud is wiped by the start_fresh RPC). */
   startFreshLocal: (day: string, dataToo: boolean) => void;
   addHabit: (h: { name: string; cue?: string; tiny?: string; remindAt?: string; pairWith?: string; perWeek?: number; parts?: HabitPart[] }) => string;
-  updateHabit: (id: string, patch: Partial<Pick<Habit, 'name' | 'cue' | 'tiny' | 'remindAt' | 'pairWith' | 'perWeek' | 'parts'>>) => void;
+  updateHabit: (id: string, patch: Partial<Pick<Habit, 'name' | 'cue' | 'tiny' | 'remindAt' | 'pairWith' | 'perWeek' | 'parts' | 'emoji'>>) => void;
   /**
    * Fold old habits into a combo: they are archived (their history stays, read-only) and
    * if one was done today, its part is ticked on the combo. `map` = old habit id → part id.
@@ -110,6 +110,8 @@ interface Store extends Data {
   absorbHabits: (comboId: string, map: Record<string, string>) => void;
   /** Combo habits: set which parts are done today. None = back to open. */
   setParts: (day: string, id: string, partIds: string[]) => void;
+  /** Mood (1–5) and/or a note on a done habit; never changes whether it counts */
+  setFeeling: (day: string, id: string, f: { mood?: number; note?: string }) => void;
   archiveHabit: (id: string) => void;
   /** Save a new order: ids top to bottom */
   reorderHabits: (ids: string[]) => void;
@@ -266,10 +268,21 @@ export const useStore = create<Store>()(
         }
       },
 
+      setFeeling: (day, id, f) =>
+        set((s) => {
+          const log = s.logs[day]?.[id];
+          if (!log) return {};
+          const next = { ...log, ...f };
+          if (!next.note) delete next.note;
+          if (!next.mood) delete next.mood;
+          return { logs: { ...s.logs, [day]: { ...s.logs[day], [id]: next } } };
+        }),
+
       setParts: (day, id, partIds) =>
         set((s) => {
           const dayLogs = { ...s.logs[day] };
-          if (partIds.length) dayLogs[id] = { status: 'done', at: Date.now(), parts: partIds };
+          const prev = dayLogs[id];
+          if (partIds.length) dayLogs[id] = { status: 'done', at: Date.now(), parts: partIds, ...(prev?.mood ? { mood: prev.mood } : {}), ...(prev?.note ? { note: prev.note } : {}) };
           else delete dayLogs[id];
           return { logs: { ...s.logs, [day]: dayLogs } };
         }),
@@ -524,6 +537,10 @@ export interface Toast {
   message: string;
   tone?: 'habit' | 'plan' | 'miss';
   undo?: () => void;
+  /** Habit just ticked: offer the 5 mood faces on the toast */
+  mood?: { day: string; id: string };
+  /** One button in place of Undo (e.g. "Add note") */
+  action?: { label: string; run: () => void };
 }
 
 interface UI {
@@ -544,7 +561,13 @@ interface UI {
   closeDayOpen: boolean;
   setCloseDay: (o: boolean) => void;
   toast: Toast | null;
-  showToast: (message: string, opts?: { undo?: () => void; tone?: Toast['tone'] }) => void;
+  showToast: (message: string, opts?: { undo?: () => void; tone?: Toast['tone']; mood?: Toast['mood']; action?: Toast['action'] }) => void;
+  /** A habit's own page (calendar, year, totals, notes) */
+  habitPage: { id: string; day?: string } | null;
+  openHabitPage: (p: { id: string; day?: string } | null) => void;
+  /** Mood + note sheet for one tick */
+  noteFor: { id: string; day: string } | null;
+  openNote: (p: { id: string; day: string } | null) => void;
   hideToast: () => void;
   missTarget: MissTarget | null;
   /** Water sheet: which habit/day is open */
@@ -612,6 +635,10 @@ export const useUI = create<UI>()((set) => ({
   openWater: (water) => set({ water }),
   parts: null,
   openParts: (parts) => set({ parts }),
+  habitPage: null,
+  openHabitPage: (habitPage) => set({ habitPage }),
+  noteFor: null,
+  openNote: (noteFor) => set({ noteFor }),
   reviewOpen: false,
   editingHabit: null,
   setTab: (tab) => set({ tab }),

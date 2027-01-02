@@ -12,6 +12,7 @@ import { TabBar } from './components/TabBar';
 import { ReasonSheet } from './components/ReasonSheet';
 import { WaterSheet } from './components/WaterSheet';
 import { PartsSheet } from './components/PartsSheet';
+import { HabitPage, NoteSheet } from './components/HabitPage';
 import { HabitEditor } from './components/HabitEditor';
 import { PlanEditor } from './components/PlanEditor';
 import { WeeklyReviewSheet } from './components/WeeklyReviewSheet';
@@ -110,6 +111,8 @@ export default function App() {
         <ReasonSheet />
         <WaterSheet />
         <PartsSheet />
+        <HabitPage />
+        <NoteSheet />
         <Toast />
       </>
     );
@@ -161,6 +164,8 @@ export default function App() {
       <ReasonSheet />
       <WaterSheet />
       <PartsSheet />
+        <HabitPage />
+        <NoteSheet />
       <ExpenseSheet today={calendarToday} />
       <Toast />
     </>

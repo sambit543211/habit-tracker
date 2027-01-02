@@ -154,3 +154,18 @@ export function samePaymentPairs(xs: Expense[]) {
     }
   return pairs;
 }
+
+/** Where money comes in from. Income is stored with kind 'income' and left out of every spend total. */
+export const INCOME_CATS: MoneyCategory[] = [
+  { id: 'in-salary', name: 'Salary', emoji: '💼' },
+  { id: 'in-freelance', name: 'Freelance', emoji: '💻' },
+  { id: 'in-rent', name: 'Rent in', emoji: '🏠' },
+  { id: 'in-refund', name: 'Refund', emoji: '↩️' },
+  { id: 'in-gift', name: 'Gift', emoji: '🎁' },
+  { id: 'in-interest', name: 'Interest', emoji: '📈' },
+  { id: 'in-other', name: 'Other', emoji: '💵' },
+];
+export const isIncome = (e: Pick<Expense, 'kind'>) => e.kind === 'income';
+export const incomeCat = (id?: string) => INCOME_CATS.find((c) => c.id === id) ?? INCOME_CATS[INCOME_CATS.length - 1];
+/** Money in for a month */
+export const incomeIn = (xs: Expense[], month: string) => xs.filter((e) => isIncome(e) && e.day.slice(0, 7) === month).reduce((n, e) => n + e.amount, 0);

@@ -26,6 +26,10 @@ interface ItemRowProps {
   reorders?: boolean;
   /** Dense layout for the two-column Today view */
   compact?: boolean;
+  /** 0–1: soft tint behind the row that grows with progress (water ml, combo parts, week ticks) */
+  fill?: number;
+  /** Tiny corner label, e.g. the 🔥 streak */
+  corner?: ReactNode;
 }
 
 const SWIPE = 84;
@@ -34,7 +38,7 @@ const SWIPE = 84;
  * A trackable item. Tap the circle (or the text, when there's nothing to open) to complete,
  * swipe right to complete, swipe left (or tap ✕) to log a miss. Tap a resolved circle to undo.
  */
-export function ItemRow({ title, subtitle, status, accent, leading, trailing, onDone, onMiss, onUndo, onOpen, compact, badge, tint, reorders }: ItemRowProps) {
+export function ItemRow({ title, subtitle, status, accent, leading, trailing, onDone, onMiss, onUndo, onOpen, compact, badge, tint, reorders, fill, corner }: ItemRowProps) {
   const x = useMotionValue(0);
   const dragged = useRef(false);
 
@@ -112,10 +116,21 @@ export function ItemRow({ title, subtitle, status, accent, leading, trailing, on
             ? { borderColor: `color-mix(in srgb, ${tint} 55%, transparent)`, background: `color-mix(in srgb, ${tint} 9%, var(--surface))`, boxShadow: `inset 3px 0 0 ${tint}` }
             : {}),
         }}
-        className={`relative flex border border-line bg-surface ${
+        className={`relative isolate flex border border-line bg-surface ${
           compact ? `min-h-[54px] items-start gap-2 rounded-2xl py-2.5 pl-2.5 ${pending ? 'pr-6' : 'pr-2.5'}` : 'min-h-[64px] items-center gap-3.5 rounded-[20px] px-4 py-3'
         }`}
       >
+        {!!fill && fill > 0 && status !== 'missed' && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
+            <span
+              className="block h-full transition-[width] duration-500 ease-out"
+              style={{ width: `${Math.round(Math.min(1, fill) * 100)}%`, background: `color-mix(in srgb, ${status === 'partial' ? 'var(--part)' : accentVar} ${fill >= 1 ? 10 : 16}%, transparent)` }}
+            />
+          </span>
+        )}
+        {corner && (
+          <span className={`pointer-events-none absolute tabular font-semibold text-gold ${compact ? 'right-2 bottom-1 text-[10.5px]' : 'right-3 bottom-1.5 text-[11px]'}`}>{corner}</span>
+        )}
         {flash > 0 && (
           <motion.span
             key={flash}

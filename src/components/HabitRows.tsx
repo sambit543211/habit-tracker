@@ -9,6 +9,7 @@ import { weekCount, weekStreak } from '../lib/score';
 import { WATER_STEP, fmtWaterPair, waterTarget } from '../lib/water';
 import { haptic } from '../lib/feedback';
 import { PART_COLORS, isCombo, partCredit } from '../lib/parts';
+import { currentStreak, habitEmoji, habitFill, moodFace } from '../lib/habitLook';
 
 /** Trackable habit rows for a given day. */
 export function HabitRows({
@@ -31,6 +32,7 @@ export function HabitRows({
   const openParts = useUI((s) => s.openParts);
   const openMiss = useUI((s) => s.openMiss);
   const showToast = useUI((s) => s.showToast);
+  const openHabitPage = useUI((s) => s.openHabitPage);
 
   return (
     <ul className={`flex flex-col ${compact ? 'gap-1.5' : 'gap-2'}`}>
@@ -83,8 +85,21 @@ export function HabitRows({
                 <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-2">
                   <span className="block h-full rounded-full bg-sky-400 transition-[width] duration-500" style={{ width: `${Math.min(100, (ml / goal) * 100)}%` }} />
                 </span>
-                <span className="mt-0.5 block tabular text-sky-400">
+                <span className="mt-0.5 flex items-center justify-between gap-1 tabular text-sky-400">
                   {fmtWaterPair(ml, goal)}
+                  {compact && status === 'pending' && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        haptic(8);
+                        addWater(day, h.id, WATER_STEP);
+                      }}
+                      aria-label={`Add ${WATER_STEP} ml`}
+                      className="relative mr-5 shrink-0 rounded-full bg-sky-400/15 px-2 py-1 text-[12px] font-bold text-sky-400 before:absolute before:-inset-1.5 before:content-['']"
+                    >
+                      +{WATER_STEP}
+                    </button>
+                  )}
                 </span>
               </span>
             );
@@ -131,23 +146,41 @@ export function HabitRows({
             );
           } else if (status === 'pending' && showTiny && h.tiny)
             subtitle = <span className="text-gold">{compact ? `Or just: ${h.tiny}` : `Short on time? Just: ${h.tiny}`}</span>;
+          const st = currentStreak(data, h, day);
+          const face = moodFace(log?.mood);
           return (
             <ItemRow
               key={h.id}
               accent="habit"
               title={h.name}
+              fill={habitFill(data, h, day)}
+              corner={st.n >= 2 ? `🔥${st.n}${st.unit === 'w' ? 'w' : ''}` : undefined}
+              leading={
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    haptic(6);
+                    openHabitPage({ id: h.id, day });
+                  }}
+                  aria-label={`Open ${h.name}: calendar and history`}
+                  className={`relative grid shrink-0 place-items-center rounded-lg bg-surface-2 before:absolute before:-inset-1.5 before:content-[''] ${compact ? 'size-6 text-[13px]' : 'size-7 text-[15px]'}`}
+                >
+                  <span aria-hidden>{habitEmoji(h)}</span>
+                  {face && <span className="absolute -right-1.5 -bottom-1.5 text-[10px]" aria-label="mood">{face}</span>}
+                </button>
+              }
               subtitle={subtitle}
               status={skipped ? 'carried' : status === 'done' && partCredit(h, log) < 1 ? 'partial' : status}
               onDone={() => {
                 if (isCombo(h)) return openParts({ id: h.id, day });
                 markHabit(day, h.id);
-                showToast(`${h.name} — done`, { tone: 'habit', undo: () => clearHabit(day, h.id) });
+                showToast(`${h.name} — done`, { tone: 'habit', undo: () => clearHabit(day, h.id), mood: { day, id: h.id } });
               }}
               onMiss={() => openMiss({ kind: 'habit', id: h.id, day })}
               onUndo={() => (isCombo(h) && status === 'done' ? openParts({ id: h.id, day }) : clearHabit(day, h.id))}
               onOpen={goal ? () => openWater({ id: h.id, day }) : isCombo(h) ? () => openParts({ id: h.id, day }) : undefined}
               trailing={
-                goal && status === 'pending' ? (
+                goal && status === 'pending' && !compact ? (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
