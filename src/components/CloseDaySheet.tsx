@@ -1,3 +1,4 @@
+import { scrollToTop } from '../lib/scroll';
 import { motion } from 'framer-motion';
 import { useEffect, useMemo } from 'react';
 import { useStore, useUI } from '../store';
@@ -96,7 +97,7 @@ export function CloseDaySheet({ today }: { today: string }) {
             onClick={() => {
               setOpen(false);
               setTab('plan');
-              window.scrollTo({ top: 0 });
+              scrollToTop();
             }}
             className="mt-5 min-h-12 w-full rounded-2xl bg-text text-[16px] font-semibold text-bg"
           >

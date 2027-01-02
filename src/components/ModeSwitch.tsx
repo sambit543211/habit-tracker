@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useUI } from '../store';
 import type { Mode } from '../store';
+import { scrollToTop } from '../lib/scroll';
 import { haptic } from '../lib/feedback';
 import { CheckIcon, SunIcon, WalletIcon } from './icons';
 
@@ -40,7 +41,7 @@ export function ModeSwitch() {
                 if (on) return;
                 haptic(8);
                 setMode(id);
-                window.scrollTo({ top: 0 });
+                scrollToTop();
               }}
               className={`relative flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition-colors ${on ? '' : 'text-muted active:bg-surface-3'}`}
               style={on ? { color: fg } : undefined}
@@ -49,7 +50,7 @@ export function ModeSwitch() {
                 <motion.span
                   layoutId="mode-pill"
                   className="absolute inset-0 rounded-xl"
-                  style={{ background: bg, boxShadow: `0 4px 14px color-mix(in srgb, ${bg} 35%, transparent)` }}
+                  style={{ background: bg }}
                   transition={{ type: 'spring', stiffness: 500, damping: 38 }}
                 />
               )}

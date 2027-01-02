@@ -169,6 +169,20 @@ textarea {
   padding-top: calc(env(safe-area-inset-top) + 10px);
 }
 
+/* The app's own scroll area: from under the status bar to the bottom edge. The page itself never scrolls. */
+.app-scroll {
+  position: fixed;
+  inset: env(safe-area-inset-top) 0 0 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html:has(.app-scroll),
+html:has(.app-scroll) body {
+  height: 100%;
+  overflow: hidden;
+}
+
 /* Solid strip behind the status bar and Dynamic Island: scrolled content never shows (or blurs) around it. */
 .status-cover {
   position: fixed;

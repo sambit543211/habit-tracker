@@ -126,9 +126,11 @@ export default function App() {
   return (
     <>
       {briefOpened ? <Brief visible={false} /> : null}
-      <main className="safe-top mx-auto min-h-dvh w-full max-w-md px-4 pb-28">
+      <div className="status-cover" aria-hidden />
+      {/* The screens scroll in here, below the status bar: nothing passes under the Dynamic Island, so iOS has nothing to blur there. */}
+      <div id="app-scroll" className="app-scroll">
+      <main className="mx-auto min-h-full w-full max-w-md px-4 pt-2.5 pb-28">
         <ModeSwitch />
-        <div className="status-cover" aria-hidden />
         {/* New tab fades in straight away; waiting for the old one to fade out made every tap feel slow. */}
           <motion.div
             key={tab}
@@ -149,6 +151,7 @@ export default function App() {
             </Suspense>
           </motion.div>
       </main>
+      </div>
       <TabBar planBadge={isEvening(hour) && tomorrowEmpty} />
       <HabitEditor />
       <PlanEditor />

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { useStore, useUI } from '../store';
 import { CalendarIcon, ChartIcon, GaugeIcon, NoSmokeIcon, PieIcon, PlusIcon, SunIcon, UserIcon, UsersIcon, WalletIcon } from './icons';
+import { scrollToTop } from '../lib/scroll';
 import { haptic } from '../lib/feedback';
 import { useSync } from '../sync';
 
@@ -58,7 +59,7 @@ export function TabBar({ planBadge }: { planBadge?: boolean }) {
               onClick={() => {
                 if (!active) haptic(6);
                 setTab(id);
-                window.scrollTo({ top: 0 });
+                scrollToTop();
               }}
               className="relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px]"
               aria-current={active ? 'page' : undefined}
