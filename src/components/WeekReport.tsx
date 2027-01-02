@@ -38,7 +38,7 @@ export function WeekReport({ today }: { today: string }) {
           </span>
         ))}
         {r.habits.map((h) => (
-          <Row key={h.id} name={h.name} emoji={habitEmoji(h)} onOpen={() => useUI.getState().openHabitPage({ id: h.id, day: r.days[0] })}>
+          <Row key={h.id} name={h.name} emoji={habitEmoji(h)} onOpen={() => useUI.getState().openHabitPage({ id: h.id, day: r.days[6] < today ? r.days[6] : today })}>
             {r.days.map((d) => {
               const log = data.logs[d]?.[h.id];
               const live = d <= today && d >= h.createdDay && (!h.archivedDay || d < h.archivedDay);

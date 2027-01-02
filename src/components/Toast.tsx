@@ -27,7 +27,7 @@ export function Toast() {
       role="status"
       aria-live="polite"
       className={`pointer-events-none fixed inset-x-0 z-[65] flex justify-center px-4 ${
-        top ? 'top-[max(env(safe-area-inset-top),10px)]' : 'bottom-[calc(max(env(safe-area-inset-bottom),12px)+84px)]'
+        top ? 'top-[max(env(safe-area-inset-top),10px)]' : 'bottom-[calc(max(env(safe-area-inset-bottom),12px)+74px)]'
       }`}
     >
       <AnimatePresence>

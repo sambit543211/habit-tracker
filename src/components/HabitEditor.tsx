@@ -176,27 +176,30 @@ export function HabitEditor() {
         </div>
       )}
 
-      <motion.button
-        whileTap={{ scale: 0.98 }}
-        onClick={save}
-        disabled={!finalName || !partsOk}
-        className="mt-6 w-full rounded-2xl bg-text py-4 text-[16px] font-semibold text-bg disabled:opacity-30"
-      >
-        {habit ? 'Save' : 'Add habit'}
-      </motion.button>
-
-      {habit && (
-        <button
-          onClick={() => {
-            if (!confirm) return setConfirm(true);
-            archiveHabit(habit.id);
-            close();
-          }}
-          className={`mt-2 w-full py-3 text-[14px] font-medium ${confirm ? 'text-miss' : 'text-faint'}`}
+      {/* Pinned to the bottom of the sheet: the long form never hides the one button that matters. */}
+      <div className="sticky bottom-0 z-10 -mx-5 mt-4 -mb-[max(env(safe-area-inset-bottom),20px)] border-t border-line bg-surface px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]">
+        <motion.button
+          whileTap={{ scale: 0.98 }}
+          onClick={save}
+          disabled={!finalName || !partsOk}
+          className="w-full rounded-2xl bg-text py-4 text-[16px] font-semibold text-bg disabled:opacity-30"
         >
-          {confirm ? 'Tap again to remove (history is kept)' : 'Remove habit'}
-        </button>
-      )}
+          {habit ? 'Save' : 'Add habit'}
+        </motion.button>
+        {habit && (
+          <button
+            onClick={() => {
+              if (!confirm) return setConfirm(true);
+              archiveHabit(habit.id);
+              close();
+            }}
+            className={`mt-1 w-full py-2.5 text-[14px] font-medium ${confirm ? 'text-miss' : 'text-faint'}`}
+          >
+            {confirm ? 'Tap again to remove (history is kept)' : 'Remove habit'}
+          </button>
+        )}
+      </div>
+
     </Sheet>
   );
 }

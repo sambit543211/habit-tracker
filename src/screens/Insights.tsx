@@ -88,17 +88,17 @@ export function Insights({ today }: { today: string }) {
       {/* Last week's recap matters at the start of a week; later it moves behind "More insights". */}
       {recap && (showMore || [1, 2].includes(new Date(`${today}T12:00:00`).getDay())) && <RecapCard recap={recap} />}
 
-      <HabitGrid data={data} today={today} onOpen={(h) => useUI.getState().openHabitPage({ id: h.id })} />
-
       <button
         onClick={() => setShowMore((v) => !v)}
         aria-expanded={showMore}
         className="min-h-12 rounded-2xl border border-line bg-surface text-[14px] font-semibold text-muted"
       >
-        {showMore ? 'Hide details' : 'More insights — why you miss'}
+        {showMore ? 'Hide details' : 'More insights — 30 days, why you miss'}
       </button>
       {showMore && (
         <>
+        {/* The longer view; this week already has its own grid above. */}
+        <HabitGrid data={data} today={today} onOpen={(h) => useUI.getState().openHabitPage({ id: h.id })} />
         {insight && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-[20px] border border-plan/30 bg-plan/10 px-4 py-3.5 text-[14px] leading-relaxed">
             <span className="font-semibold text-plan">Insight · </span>

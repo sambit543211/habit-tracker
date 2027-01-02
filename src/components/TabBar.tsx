@@ -33,7 +33,7 @@ export function TabBar({ planBadge }: { planBadge?: boolean }) {
   const tabs = mode === 'money' ? moneyTabs : habitTabs;
   const current = tab;
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(calc(env(safe-area-inset-bottom)-14px),10px)]">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(calc(env(safe-area-inset-bottom)-24px),8px)]">
       <div className="tabbar flex w-full max-w-md items-center justify-between rounded-[26px] p-1.5">
         {tabs.map(({ id, label, Icon }, i) => {
           const active = current === id;

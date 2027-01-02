@@ -76,7 +76,7 @@ export function ExpenseSheet({ today }: { today: string }) {
     setMode(editing?.mode ?? lastMode ?? money.modes[0]);
     setNote(editing?.note ?? '');
     setDay(editing?.day ?? today);
-    setMore(!!editing);
+    setMore(false); // keypad first, even when editing: the chips above it show date, mode and note
     setAllCats(false);
     setKeypad(!editing);
     setConfirm(false);
